@@ -1,6 +1,8 @@
 @extends('layouts.app')
 
-@section('page-title', 'Spam Destroyer')
+@section('page-title')
+Spam <span>Destroyer</span>
+@endsection
 
 @section('header-stats')
 	<div><div class="stat-num">10K+</div><div class="stat-lbl">Protected Links</div></div>
