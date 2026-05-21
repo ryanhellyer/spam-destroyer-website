@@ -117,3 +117,16 @@ composer test
 ## Deployment
 
 A cron entry calling `php artisan schedule:run` every minute drives the Laravel scheduler, which triggers the analytics sync and other maintenance tasks.
+
+---
+
+## Versions
+
+### Version 1
+An initial implementation in WordPress, using Facebook login
+
+### Version 2
+Complete rebuild with Laravel using magic links
+
+### Version 2.1
+Visual redesign

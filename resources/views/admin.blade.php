@@ -21,7 +21,7 @@
 				</div>
 			@endif
 
-			<form method="POST" action="{{ route('admin.update', ['hash' => $urlMapping->admin_hash]) }}">
+			<form method="POST" action="{{ route('admin.update', ['hash' => $urlMapping->admin_hash]) }}" class="wide">
 				@csrf
 				@method('PUT')
 

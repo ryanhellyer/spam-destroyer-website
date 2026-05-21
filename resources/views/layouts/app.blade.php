@@ -63,37 +63,41 @@
 </head>
 <body class="@yield('body-class', '')">
 
-<header class="accent">
+<header>
 	<div class="wrapper">
-		<img 
-			src="@yield('header-avatar-src', '/images/spam-attack-577x577.avif')"
-			alt="@yield('header-avatar-alt', 'Robot being attacked by human')" 
-			fetchpriority="high"
-			class="header-avatar"
-			width="450"
-			height="450"
-		>
-		<h1>@yield('page-title', 'Spam Destroyer')</h1>
-		<p>@yield('page-tagline', 'Block invite link spam from Discord, Telegram and others')</p>
+		<div>
+			<h1>@yield('page-title', 'Spam <span>Destroyer</span>')</h1>
+			<p class="subtitle">@yield('page-tagline', 'Block invite link spam from Discord, Telegram and others. One click, zero spam.')</p>
 
-		@hasSection('header-button')
-		<p>
-			@yield('header-button')
-		</p>
-		@endif
+			@hasSection('header-stats')
+				<div class="stats">
+					@yield('header-stats')
+				</div>
+			@endif
 
-		@section('header-form')
-		<form method="POST" action="{{ route('redirect.store') }}">
-			@csrf
-			<p>
-				<label for="to">Link to protect</label>
-				<input type="url" name="to" id="to" placeholder="https://discord.gg/example" required>
-			</p>
-			<p>
-				<input class="button" type="submit" value="Create spam-protected link">
-			</p>
-		</form>
-		@show
+			@hasSection('header-button')
+				@yield('header-button')
+			@endif
+
+			@section('header-form')
+			<form method="POST" action="{{ route('redirect.store') }}">
+				@csrf
+				<label for="to" style="display:none;">Link to protect</label>
+				<input type="url" name="to" id="to" placeholder="https://discord.gg/example" required />
+				<input class="button" type="submit" value="Protect link" />
+			</form>
+			@show
+		</div>
+		<div class="img-col">
+			<img
+				src="@yield('header-avatar-src', '/images/spam-attack-577x577.avif')"
+				alt="@yield('header-avatar-alt', 'Robot being attacked by human')"
+				class="avatar"
+				width="450"
+				height="450"
+				fetchpriority="high"
+			/>
+		</div>
 	</div>
 </header>
 
@@ -101,9 +105,9 @@
 @yield('content')
 </main>
 
-<footer id="footer">
+<footer>
 	<div class="wrapper">
-		Copyright &copy; <a href="https://ryan.hellyer.kiwi/">Ryan Hellyer</a> {{ date('Y') }}
+		<span>Copyright &copy; <a href="https://ryan.hellyer.kiwi/">Ryan Hellyer</a> {{ date('Y') }}</span>
 		<ul>
 			<li><a href="/">Home</a></li>
 			<li><a href="/privacy-policy/" rel="nofollow">Privacy Policy</a></li>
