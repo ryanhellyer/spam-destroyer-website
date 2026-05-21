@@ -1,11 +1,12 @@
 @extends('layouts.app')
 
+@section('body-class', 'home')
 @section('page-title')
 Spam <span>Destroyer</span>
 @endsection
 
 @section('header-stats')
-	<div><div class="stat-num">10K+</div><div class="stat-lbl">Protected Links</div></div>
+	<div><div class="stat-num">10K+</div><div class="stat-lbl">Bots Defeated</div></div>
 	<div><div class="stat-num">100%</div><div class="stat-lbl">Spam Block Rate</div></div>
 	<div><div class="stat-num">5★</div><div class="stat-lbl">User Rating</div></div>
 @endsection

@@ -90,7 +90,7 @@
 		</div>
 		<div class="img-col">
 			<img
-				src="@yield('header-avatar-src', '/images/spam-attack-577x577.avif')"
+				src="@yield('header-avatar-src', '/images/spam-attack-900x900.avif')"
 				alt="@yield('header-avatar-alt', 'Robot being attacked by human')"
 				class="avatar"
 				width="450"
