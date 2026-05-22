@@ -230,7 +230,7 @@ input[type="email"] {
 
 .avatar {
 	width: 100%;
-	max-width: 460px;
+	max-width: 450px;
 	filter: drop-shadow(0 20px 60px rgba(0,0,0,.3));
 	position: relative;
 }
