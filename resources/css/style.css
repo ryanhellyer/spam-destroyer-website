@@ -230,6 +230,7 @@ input[type="email"] {
 
 .avatar {
 	width: 100%;
+	height: auto;
 	max-width: 450px;
 	filter: drop-shadow(0 20px 60px rgba(0,0,0,.3));
 	position: relative;
@@ -573,12 +574,13 @@ footer {
 @media (max-width: 860px) {
 	header {
 		min-height: 0;
-		padding: 60px 0;
+		padding: 0;
 
 		& .wrapper {
 			grid-template-columns: 1fr;
 			text-align: center;
 			gap: 40px;
+			padding-top: 40px;
 		}
 
 		& .subtitle {
@@ -592,11 +594,11 @@ footer {
 	}
 
 	.img-col {
-		order: -1;
+		order: 1;
 	}
 
 	.avatar {
-		max-width: 280px;
+		max-width: 200px;
 	}
 }
 
