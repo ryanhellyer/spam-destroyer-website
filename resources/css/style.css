@@ -161,7 +161,8 @@ form {
 
 input[type="url"],
 input[type="text"],
-input[type="email"] {
+input[type="email"],
+input[type="password"] {
 	flex: 1;
 	min-width: 220px;
 	padding: 16px 20px;
@@ -282,7 +283,8 @@ input[type="email"] {
 
 	& input[type="url"],
 	& input[type="text"],
-	& input[type="email"] {
+	& input[type="email"],
+	& input[type="password"] {
 		border-color: var(--g200);
 		background: var(--w);
 		color: var(--g900);
@@ -399,6 +401,99 @@ input[readonly] {
 	display: block;
 	margin-top: 6px;
 	font-size: .85rem;
+}
+
+/* =Admin Table */
+.admin-index header {
+	min-height: 0;
+
+	& .wrapper {
+		padding: 40px 28px;
+	}
+}
+
+.table-wrapper {
+	overflow-x: auto;
+	-webkit-overflow-scrolling: touch;
+	border-radius: 12px;
+	border: 1px solid var(--g200);
+	box-shadow: 0 1px 8px rgba(0,0,0,.04);
+}
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: .92rem;
+	background: var(--w);
+}
+
+thead th {
+	text-align: left;
+	padding: 14px 18px;
+	font-size: .72rem;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: .08em;
+	color: var(--g500);
+	background: var(--g50);
+	border-bottom: 2px solid var(--g200);
+	white-space: nowrap;
+}
+
+tbody {
+	& td {
+		padding: 14px 18px;
+		border-bottom: 1px solid var(--g200);
+		color: var(--g700);
+		vertical-align: middle;
+
+		& a {
+			color: var(--b500);
+			font-weight: 500;
+
+			&:hover {
+				color: var(--b600);
+			}
+		}
+	}
+
+	& tr:last-child td {
+		border-bottom: none;
+	}
+
+	& tr:hover {
+		background: #f0f7fe;
+	}
+}
+
+td.url-col {
+	max-width: 280px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+td.magic-col a {
+	font-family: "SF Mono", "Fira Code", "Fira Mono", Menlo, Consolas, monospace;
+	font-size: .82rem;
+	color: var(--b800);
+}
+
+td.empty-row {
+	text-align: center;
+	padding: 60px 20px;
+	color: var(--g500);
+	font-size: 1.05rem;
+}
+
+th.hits-col {
+	text-align: right;
+}
+
+td.hits-col {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
 }
 
 /* =Accessibility */
