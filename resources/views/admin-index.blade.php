@@ -46,9 +46,13 @@
                                     </a>
                                 </td>
                                 <td class="magic-col">
+                                    @if ($mapping->admin_hash)
                                     <a href="{{ route('admin.show', ['hash' => $mapping->admin_hash]) }}">
                                         /admin/{{ \Illuminate\Support\Str::limit($mapping->admin_hash, 10, '…') }}
                                     </a>
+                                    @else
+                                    —
+                                    @endif
                                 </td>
                                 <td class="hits-col">{{ number_format($mapping->total_hits) }}</td>
                                 <td>{{ $mapping->email ?? '—' }}</td>
