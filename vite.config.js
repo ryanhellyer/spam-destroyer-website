@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import laravel from 'laravel-vite-plugin';
-import { copyFileSync, cpSync, mkdirSync, rmSync } from 'fs';
+import { copyFileSync, cpSync, rmSync } from 'fs';
 import { resolve } from 'path';
 
 export default defineConfig({
