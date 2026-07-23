@@ -30,6 +30,7 @@ Route::get('/admin', [AdminController::class, 'index'])
 
 Route::get('/admin/{hash}', [RedirectManagementController::class, 'show'])->name('admin.show');
 Route::put('/admin/{hash}', [RedirectManagementController::class, 'update'])->name('admin.update');
+Route::delete('/admin/{hash}', [RedirectManagementController::class, 'destroy'])->name('admin.destroy');
 
 Route::get('/check/{slug}', [RedirectController::class, 'check'])->name('check');
 Route::get('/checking/{slug}', [RedirectController::class, 'checking'])->name('checking');

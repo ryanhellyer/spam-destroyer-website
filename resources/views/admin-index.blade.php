@@ -29,6 +29,7 @@
                             <th class="hits-col">Hits</th>
                             <th>Email</th>
                             <th>Created</th>
+                            <th></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -57,10 +58,17 @@
                                 <td class="hits-col">{{ number_format($mapping->total_hits) }}</td>
                                 <td>{{ $mapping->email ?? '—' }}</td>
                                 <td>{{ $mapping->created_at->format('Y-m-d H:i') }}</td>
+                                <td>
+                                    <form method="POST" action="{{ route('admin.destroy', ['hash' => $mapping->admin_hash]) }}" onsubmit="return confirm('Delete this link?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="button delete-button">Delete</button>
+                                    </form>
+                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="empty-row">No redirects yet.</td>
+                                <td colspan="8" class="empty-row">No redirects yet.</td>
                             </tr>
                         @endforelse
                     </tbody>

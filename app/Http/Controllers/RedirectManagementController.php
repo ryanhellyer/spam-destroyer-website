@@ -116,4 +116,16 @@ class RedirectManagementController extends Controller
         return redirect()->route('admin.show', ['hash' => $hash])
             ->with('success', 'Link updated successfully.');
     }
+
+    public function destroy(string $hash): RedirectResponse
+    {
+        $urlMapping = UrlMapping::where('admin_hash', $hash)->firstOrFail();
+
+        $this->urlLookupService->clearCache($urlMapping->slug);
+
+        $urlMapping->delete();
+
+        return redirect()->route('admin.index')
+            ->with('success', 'Link deleted successfully.');
+    }
 }

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 PROD_HOST="ryan@hellyer.kiwi"
-PROD_PATH="/var/www/spamannihilator.com/"
+PROD_PATH="/var/www/spam-destroyer.com/"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 EXCLUDES=(
