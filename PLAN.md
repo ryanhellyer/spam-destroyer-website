@@ -50,7 +50,7 @@ node/
 │   │   ├── entities/{url-mapping,path-counter,user}.entity.ts
 │   │   └── migrations/<ts>-<Name>.js   # .js: TypeORM's loader + tsc exclusion
 │   ├── plugins/
-│   │   ├── assets/  db/  session/  auth/  admin/
+│   │   ├── assets/  db/  cache/  session/  auth/  admin/
 │   │   ├── pages/                  # home, legal, 404, login views
 │   │   ├── links/                  # repository + routes + Joi (CRUD, magic link)
 │   │   ├── redirects/              # /check, /checking
