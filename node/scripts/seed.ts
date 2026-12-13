@@ -53,15 +53,22 @@ await dataSource.initialize();
 await dataSource.runMigrations();
 
 const repository = dataSource.getRepository(UrlMappingEntity);
+const now = new Date();
 
 for (const [slug, url] of Object.entries(mappings)) {
 
     const existing = await repository.findOne({ where: { slug } });
 
     if (existing) {
-        await repository.update({ id: existing.id }, { url });
+        await repository.update({ id: existing.id }, { url, updatedAt: now });
     } else {
-        await repository.save(repository.create({ slug, url, adminHash: adminHash(slug) }));
+        await repository.save(repository.create({
+            slug,
+            url,
+            adminHash: adminHash(slug),
+            createdAt: now,
+            updatedAt: now
+        }));
     }
 }
 

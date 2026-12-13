@@ -60,7 +60,17 @@ function sortBy(key: typeof sortKey.value): void {
 
 const adminUrl = (link: Link): string => `${window.location.origin}/admin/${link.adminHash}`;
 
-const formatDate = (value: string | null): string => value ? new Date(value).toLocaleString() : '—';
+const formatDate = (value: string | null): string => {
+
+    if (!value) {
+        return '—';
+    }
+
+    const date = new Date(value);
+    const pad = (part: number): string => String(part).padStart(2, '0');
+
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 
 async function copy(value: string, id: string): Promise<void> {
 
@@ -78,7 +88,7 @@ async function copy(value: string, id: string): Promise<void> {
 
 async function destroy(link: Link): Promise<void> {
 
-    if (!window.confirm(`Delete ${link.slug}?`)) {
+    if (!window.confirm('Delete this link?')) {
         return;
     }
 
@@ -93,75 +103,78 @@ async function destroy(link: Link): Promise<void> {
 </script>
 
 <template>
-    <p class="eyebrow">Dashboard</p>
-    <h1>Redirects</h1>
-    <p class="lede">Every protected link, newest first.</p>
+    <section class="primary">
+        <div class="wrapper">
+            <p v-if="links.error" class="inline-error" role="alert">{{ links.error }}</p>
 
-    <p v-if="links.error" class="error" role="alert">{{ links.error }}</p>
+            <div class="toolbar">
+                <input
+                    v-model="search"
+                    type="search"
+                    placeholder="Search slug, destination or email"
+                    aria-label="Search links"
+                >
+                <button type="button" class="button" :disabled="links.loading" @click="links.load()">
+                    {{ links.loading ? 'Loading…' : 'Refresh' }}
+                </button>
+                <span class="count">{{ visible.length }} of {{ links.links.length }}</span>
+            </div>
 
-    <div class="toolbar">
-        <input
-            v-model="search"
-            type="search"
-            placeholder="Search slug, destination or email"
-            aria-label="Search links"
-        >
-        <button type="button" :disabled="links.loading" @click="links.load()">
-            {{ links.loading ? 'Loading…' : 'Refresh' }}
-        </button>
-        <span class="muted">{{ visible.length }} of {{ links.links.length }}</span>
-    </div>
-
-    <table v-if="visible.length">
-        <thead>
-            <tr>
-                <th><button type="button" @click="sortBy('id')">ID</button></th>
-                <th><button type="button" @click="sortBy('slug')">Slug</button></th>
-                <th>Destination</th>
-                <th>Admin link</th>
-                <th class="num"><button type="button" @click="sortBy('totalHits')">Hits</button></th>
-                <th class="num"><button type="button" @click="sortBy('hitsPerWeek')">Hits/wk</button></th>
-                <th>Email</th>
-                <th><button type="button" @click="sortBy('createdAt')">Created</button></th>
-                <th></th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr v-for="link in visible" :key="link.id">
-                <td class="num">{{ link.id }}</td>
-                <td>
-                    <a :href="`/check/${link.slug}`" target="_blank" rel="noopener">/{{ link.slug }}</a>
-                </td>
-                <td class="url">
-                    <a :href="link.url" target="_blank" rel="noopener noreferrer">{{ link.url }}</a>
-                </td>
-                <td>
-                    <div class="row">
-                        <RouterLink :to="{ name: 'edit', params: { hash: link.adminHash } }">
-                            /admin/{{ link.adminHash.slice(0, 10) }}…
-                        </RouterLink>
-                        <button type="button" class="small" @click="copy(adminUrl(link), link.adminHash)">
-                            {{ copied === link.adminHash ? 'Copied' : 'Copy' }}
-                        </button>
-                    </div>
-                </td>
-                <td class="num">{{ link.totalHits }}</td>
-                <td class="num">{{ link.hitsPerWeek }}</td>
-                <td>{{ link.email ?? '—' }}</td>
-                <td class="muted">{{ formatDate(link.createdAt) }}</td>
-                <td>
-                    <button
-                        type="button"
-                        class="danger"
-                        :disabled="deleting === link.adminHash"
-                        @click="destroy(link)"
-                    >
-                        Delete
-                    </button>
-                </td>
-            </tr>
-        </tbody>
-    </table>
-
-    <p v-else-if="!links.loading" class="empty">No links yet. Create one from the home page.</p>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th><button type="button" @click="sortBy('id')">ID</button></th>
+                            <th><button type="button" @click="sortBy('slug')">Slug</button></th>
+                            <th>Destination</th>
+                            <th>Admin Link</th>
+                            <th class="hits-col"><button type="button" @click="sortBy('totalHits')">Hits</button></th>
+                            <th class="hits-col"><button type="button" @click="sortBy('hitsPerWeek')">Hits/wk</button></th>
+                            <th>Email</th>
+                            <th><button type="button" @click="sortBy('createdAt')">Created</button></th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="link in visible" :key="link.id">
+                            <td>{{ link.id }}</td>
+                            <td>
+                                <a :href="`/check/${link.slug}`" target="_blank" rel="noopener">/{{ link.slug }}</a>
+                            </td>
+                            <td class="url-col">
+                                <a :href="link.url" target="_blank" rel="noopener noreferrer">{{ link.url }}</a>
+                            </td>
+                            <td class="magic-col">
+                                <RouterLink :to="{ name: 'edit', params: { hash: link.adminHash } }">
+                                    /admin/{{ link.adminHash.slice(0, 10) }}…
+                                </RouterLink>
+                                <button type="button" class="copy-link" @click="copy(adminUrl(link), link.adminHash)">
+                                    {{ copied === link.adminHash ? 'Copied' : 'Copy' }}
+                                </button>
+                            </td>
+                            <td class="hits-col">{{ link.totalHits.toLocaleString() }}</td>
+                            <td class="hits-col">{{ link.hitsPerWeek }}</td>
+                            <td>{{ link.email ?? '—' }}</td>
+                            <td>{{ formatDate(link.createdAt) }}</td>
+                            <td>
+                                <button
+                                    type="button"
+                                    class="button delete-button"
+                                    :disabled="deleting === link.adminHash"
+                                    @click="destroy(link)"
+                                >
+                                    Delete
+                                </button>
+                            </td>
+                        </tr>
+                        <tr v-if="!visible.length">
+                            <td colspan="9" class="empty-row">
+                                {{ links.loading ? 'Loading…' : 'No redirects yet.' }}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
 </template>

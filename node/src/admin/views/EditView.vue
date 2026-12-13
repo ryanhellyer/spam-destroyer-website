@@ -20,14 +20,14 @@ const messages = ref<Record<string, string>>({});
 const error = ref<string | null>(null);
 const saving = ref(false);
 const saved = ref(false);
-const copied = ref(false);
+const copiedSlug = ref(false);
+const copiedAdmin = ref(false);
 const availability = ref<'idle' | 'checking' | 'available' | 'taken'>('idle');
 
 let timer: number | undefined;
 
 const created = computed(() => route.query.created === '1');
 const base = window.location.origin;
-const preview = computed(() => `${base}/check/${from.value}`);
 const adminUrl = computed(() => `${base}/admin/${hash.value}`);
 
 onMounted(() => {
@@ -115,75 +115,104 @@ async function save(): Promise<void> {
     }
 }
 
+async function copySlug(): Promise<void> {
+
+    if (!(await copyText(`${base}/check/${from.value}`))) {
+        return;
+    }
+
+    copiedSlug.value = true;
+    window.setTimeout(() => { copiedSlug.value = false; }, 1200);
+}
+
 async function copyAdmin(): Promise<void> {
 
     if (!(await copyText(adminUrl.value))) {
         return;
     }
 
-    copied.value = true;
-    window.setTimeout(() => { copied.value = false; }, 1200);
+    copiedAdmin.value = true;
+    window.setTimeout(() => { copiedAdmin.value = false; }, 1200);
 }
 </script>
 
 <template>
-    <p class="eyebrow">Link</p>
-    <h1>Edit link</h1>
+    <section class="primary">
+        <div class="wrapper">
+            <p v-if="loading">Loading…</p>
 
-    <p v-if="loading" class="muted">Loading…</p>
-    <p v-else-if="notFound" class="empty">
-        This link does not exist. <RouterLink to="/">Back to the dashboard</RouterLink>
-    </p>
+            <template v-else-if="notFound">
+                <p>This link does not exist. <a href="/">Back to Home Page</a></p>
+            </template>
 
-    <template v-else-if="link">
-        <p v-if="created" class="success">Redirect created successfully!</p>
-        <p v-if="saved" class="success">Link updated successfully.</p>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
+            <template v-else-if="link">
+                <div v-if="created" class="success">
+                    Redirect created successfully!
+                </div>
+                <div v-if="saved" class="success">
+                    Link updated successfully.
+                </div>
+                <p v-if="error" class="inline-error" role="alert">{{ error }}</p>
 
-        <form class="form" @submit.prevent="save">
-            <label>
-                Your spam-protected link
-                <span class="row">
-                    <span class="muted">{{ base }}/check/</span>
-                    <input v-model="from" type="text" name="from" maxlength="255" required pattern="[a-zA-Z0-9_\-]+">
-                </span>
-                <span v-if="availability === 'checking'" class="hint">Checking…</span>
-                <span v-else-if="availability === 'taken'" class="field-error">That link is already taken.</span>
-                <span v-else-if="availability === 'available'" class="hint">Available.</span>
-                <span v-if="messages.from" class="field-error">{{ messages.from }}</span>
-            </label>
+                <form class="wide" @submit.prevent="save">
+                    <p>
+                        <label for="from">Your spam-protected link:</label>
+                        <span class="from-wrapper">
+                            <span id="from-prefix">{{ base }}/check/</span>
+                            <input
+                                id="from"
+                                v-model="from"
+                                type="text"
+                                name="from"
+                                maxlength="255"
+                                required
+                                pattern="[a-zA-Z0-9_\-]+"
+                            >
+                            <button type="button" class="copy-button" @click="copySlug">
+                                {{ copiedSlug ? 'Copied!' : 'Copy' }}
+                            </button>
+                        </span>
+                        <span v-if="availability === 'checking'" class="hint">Checking…</span>
+                        <span v-else-if="availability === 'taken'" class="inline-error">That link is already taken.</span>
+                        <span v-else-if="availability === 'available'" class="hint">Available.</span>
+                        <span v-if="messages.from" class="inline-error">{{ messages.from }}</span>
+                    </p>
 
-            <p class="preview">
-                <a :href="preview" target="_blank" rel="noopener">{{ preview }}</a>
-            </p>
+                    <p>
+                        <label for="to">To (destination URL)</label>
+                        <input id="to" v-model="to" type="url" name="to" required>
+                        <span v-if="messages.to" class="inline-error">{{ messages.to }}</span>
+                    </p>
 
-            <label>
-                Destination URL
-                <input v-model="to" type="url" name="to" required>
-                <span v-if="messages.to" class="field-error">{{ messages.to }}</span>
-            </label>
+                    <label>Admin URL - Save this private URL to edit your link later!</label>
+                    <p>
+                        <input type="text" id="admin-url" :value="adminUrl" readonly>
+                        <button type="button" class="copy-button" @click="copyAdmin">
+                            {{ copiedAdmin ? 'Copied!' : 'Copy' }}
+                        </button>
+                    </p>
 
-            <label>
-                Email (optional)
-                <input v-model="email" type="email" name="email">
-                <span v-if="messages.email" class="field-error">{{ messages.email }}</span>
-            </label>
+                    <p>
+                        <label for="email">Email (optional - allows us to contact you if anything changes with your URL)</label>
+                        <input id="email" v-model="email" type="email" name="email" placeholder="your@email.com">
+                        <span v-if="messages.email" class="inline-error">{{ messages.email }}</span>
+                    </p>
 
-            <div class="row">
-                <button class="primary" type="submit" :disabled="saving || availability === 'taken'">
-                    {{ saving ? 'Saving…' : 'Save changes' }}
-                </button>
-                <RouterLink class="button" to="/">Back to dashboard</RouterLink>
-            </div>
-        </form>
+                    <p>
+                        <input
+                            class="button"
+                            type="submit"
+                            :value="saving ? 'Updating…' : 'Update link'"
+                            :disabled="saving || availability === 'taken'"
+                        >
+                    </p>
+                </form>
 
-        <div class="stats">
-            <p>Your link has been loaded <strong>{{ link.totalHits }}</strong> times.</p>
-            <p class="muted">Admin URL</p>
-            <div class="row">
-                <code>{{ adminUrl }}</code>
-                <button type="button" @click="copyAdmin">{{ copied ? 'Copied' : 'Copy' }}</button>
-            </div>
+                <p>
+                    Your link has been loaded a total of
+                    <strong>{{ link.totalHits.toLocaleString() }} times</strong>.
+                </p>
+            </template>
         </div>
-    </template>
+    </section>
 </template>
