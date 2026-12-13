@@ -1,0 +1,21 @@
+{
+    "compilerOptions": {
+        "target": "ES2023",
+        "lib": ["ES2023", "DOM", "DOM.Iterable"],
+        "module": "NodeNext",
+        "moduleResolution": "nodenext",
+        "types": ["node"],
+        "allowJs": true,
+        "checkJs": true,
+        "noEmit": true,
+        "allowImportingTsExtensions": true,
+        "strict": true,
+        "esModuleInterop": true,
+        "skipLibCheck": true,
+        "forceConsistentCasingInFileNames": true,
+        "resolveJsonModule": true,
+        "verbatimModuleSyntax": true
+    },
+    "include": ["server/**/*", "src/**/*", "scripts/**/*", "test/**/*", "*.config.js"],
+    "exclude": ["server/db/migrations/**"]
+}

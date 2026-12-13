@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="{{locale}}">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+<meta name="description" content="{{description}}" />
+{{#if robots}}
+<meta name="robots" content="{{robots}}" />
+{{/if}}
+<meta property="og:locale" content="{{locale}}" />
+<meta property="og:title" content="{{ogTitle}}" />
+<meta property="og:site_name" content="Spam Destroyer" />
+<meta property="og:description" content="{{ogDescription}}" />
+<meta property="og:url" content="{{baseUrl}}" />
+<meta name="twitter:card" content="summary_large_image" />
+
+<script type="application/ld+json">
+{{{structuredData}}}
+</script>
+
+<link rel="preload" href="/fonts/open-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/style.css" as="style">
+<link href="/style.css" rel="stylesheet" />
+{{#each assets.styles}}
+<link href="{{this}}" rel="stylesheet" />
+{{/each}}
+<title>{{documentTitle}}</title>
+<link rel="canonical" href="{{canonical}}" />
+<link rel='dns-prefetch' href='//{{host}}'>
+<link rel="icon" type="image/png" href="/images/favicon-64x64.png" sizes="64x64">
+<link rel="icon" type="image/png" href="/images/favicon-32x32.png" sizes="32x32">
+<link rel="shortcut icon" href="/images/favicon.ico">
+<meta name="theme-color" content="#1483c8">
+<meta name="generator" content="Spam Destroyer" />
+</head>
+<body class="{{bodyClass}}">
+
+<header>
+	<div class="wrapper">
+		<div>
+			<h1>{{{pageTitle}}}</h1>
+			<p class="subtitle">{{pageTagline}}</p>
+
+			{{#if stats}}
+			<div class="stats">
+				{{#each stats}}
+				<div><div class="stat-num">{{num}}</div><div class="stat-lbl">{{label}}</div></div>
+				{{/each}}
+			</div>
+			{{/if}}
+
+			{{#if headerButton}}
+			<a href="{{headerButton.href}}" class="button">{{headerButton.label}}</a>
+			{{/if}}
+
+			{{#if headerForm}}
+			<form method="POST" action="/">
+				<label for="to" style="display:none;">Link to protect</label>
+				<input type="url" name="to" id="to" placeholder="https://discord.gg/example" required />
+				<input class="button" type="submit" value="Protect link" />
+			</form>
+			{{/if}}
+		</div>
+		<div class="img-col">
+			<img
+				src="{{avatarSrc}}"
+				alt="{{avatarAlt}}"
+				class="avatar"
+				width="450"
+				height="450"
+				fetchpriority="high"
+			/>
+		</div>
+	</div>
+</header>
+
+<main>
+{{{content}}}
+</main>
+
+<footer>
+	<div class="wrapper">
+		<span>Copyright &copy; <a href="https://ryan.hellyer.kiwi/">Ryan Hellyer</a> {{year}}</span>
+		<ul>
+			<li><a href="/">Home</a></li>
+			<li><a href="/privacy-policy/" rel="nofollow">Privacy Policy</a></li>
+			<li><a href="/legal-notice/" rel="nofollow">Legal Notice</a></li>
+		</ul>
+	</div>
+</footer>
+
+<script>window.goatcounter = {path: function(p){return location.host+p}}</script>
+<script data-goatcounter="https://stats.hellyer.kiwi/count" async src="https://stats.hellyer.kiwi/count.js"></script>
+{{#if islands}}
+{{#if assets.script}}
+<script type="module" src="{{assets.script}}"></script>
+{{/if}}
+{{/if}}
+</body>
+</html>

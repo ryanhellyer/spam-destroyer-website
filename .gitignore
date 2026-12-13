@@ -35,3 +35,11 @@ Thumbs.db
 /sync.sh
 .commandcode/
 /samedi.test
+
+# Node port (chunk A staging directory)
+/node/node_modules
+/node/dist
+/node/data
+/node/public/style.css
+/node/public/images
+/node/public/fonts
