@@ -126,17 +126,21 @@ export const pages: PageDefinition[] = [
         canonicalPath: '/legal-notice/',
         headerForm: false,
         headerButton: { href: '/', label: 'Back to Home', hxGet: '/fragment/', hxPush: '/' }
-    },
-    {
-        path: '/login',
-        view: 'login',
-        bodyClass: 'login',
-        pageTitle: 'Admin Login',
-        pageTagline: 'Sign in to manage redirects',
-        robots: 'noindex',
-        headerForm: false
     }
 ];
+
+// Served by the auth plugin; kept here so the login view gets the same layout
+// metadata as every other public page.
+export const loginPage: PageDefinition = {
+    path: '/login',
+    view: 'login',
+    bodyClass: 'login',
+    pageTitle: 'Admin Login',
+    pageTagline: 'Sign in to manage redirects',
+    documentTitle: 'Admin Login - Spam Destroyer',
+    robots: 'noindex',
+    headerForm: false
+};
 
 export const notFoundPage: PageDefinition = {
     path: '/404',

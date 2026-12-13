@@ -2,7 +2,8 @@
 
 Hapi + TypeORM + Vue port of the Laravel app. Public pages render from Hapi and
 swap `#content` through htmx fragments; the redirect engine, Redis analytics and
-the create-link form island are live. Auth and the admin SPA land in later chunks.
+the create-link form island are live, and `/admin/` is a Vue SPA backed by a JSON
+API. Chunk D (tests, deploy, cutover) remains.
 
 The reference implementation for structure and conventions is `../samedi.test/`.
 
@@ -10,14 +11,16 @@ The reference implementation for structure and conventions is `../samedi.test/`.
 
 ```bash
 npm install
-cp .env.example .env     # set APP_KEY, then DB_* and REDIS_*
-npm run build            # client bundle + copied CSS/images/fonts
+cp .env.example .env     # set APP_KEY, SESSION_SECRET, then DB_* and REDIS_*
+npm run build            # client bundles (public + admin) + copied assets
 npm run seed             # optional: the same 12 mappings as the PHP seeder
+npm run password:hash -- "your-password"   # paste into .env as ADMIN_PASSWORD_HASH
 npm run dev              # http://localhost:3000
 ```
 
 `APP_KEY` must be the PHP app's key, verbatim (including `base64:`), so existing
-`/admin/{hash}` magic links keep working.
+`/admin/{hash}` magic links keep working. `SESSION_SECRET` signs the session
+cookie and must be at least 32 characters (`openssl rand -hex 32`).
 
 ## Commands
 
@@ -27,6 +30,7 @@ npm run dev              # http://localhost:3000
 | `npm start` | Hapi |
 | `npm run build` | Build into `dist/`, copy CSS/images/fonts to `public/` |
 | `npm run seed` | Insert the fallback mappings into the current database |
+| `npm run password:hash -- "password"` | Print a bcrypt hash for `ADMIN_PASSWORD_HASH` |
 | `npm run analytics:sync` | Flush Redis counters into `url_mappings`/`path_counters` |
 | `npm run migration:generate -- <name>` | Generate a migration from the entities |
 | `npm run typecheck` | `tsc --noEmit` |
@@ -46,6 +50,19 @@ Run `npm run build` before `npm run dev`, and again after changing client code.
   as `404`. `npm run analytics:sync` folds the counters into SQL and deletes them.
 - Redis holds the counters (DB 0) and the URL lookup cache (DB 1). Every caller
   fails open: a Redis outage degrades to SQL and never breaks a request.
+- Auth is single-admin from `.env`: `ADMIN_EMAIL` plus `ADMIN_PASSWORD_HASH`
+  (bcrypt, generated with `npm run password:hash`). Laravel's `$2y$` prefix is
+  normalised before comparison. The session is an HttpOnly `sid` cookie
+  (SameSite=Lax, 24h, Secure in production). The `users` table is kept for schema
+  parity but unused.
+- `POST /login` is throttled to 10 attempts per minute per IP.
+- `/admin/` requires a session and serves the SPA shell; `/admin/{hash}` serves
+  the same shell without a session because the hash is the capability. Vue Router
+  resolves the dashboard (`/`) and edit view (`/:hash`); Pinia holds the session
+  and links. The old temporary server-rendered admin page is gone.
+- Admin JSON API: `GET /api/me`, `GET /api/links` (session), and
+  `GET/PUT/DELETE /api/links/{hash}` plus `GET /api/links/slug-available`
+  (capability).
 - Public pages are real documents. Internal links also carry `hx-get="/fragment/…"`
   and `hx-push-url`; htmx swaps `#content` (page header + `<main>`) and keeps the
   footer. `/fragment/…` renders the same view with `{ layout: false }`. With

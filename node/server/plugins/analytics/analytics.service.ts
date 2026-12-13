@@ -6,6 +6,7 @@ export type Log = (message: string, error: unknown) => void;
 export interface Analytics {
     trackHit: (path: string) => Promise<void>;
     getHitCount: (path: string) => Promise<number>;
+    getHitCounts: (paths: string[]) => Promise<number[]>;
 }
 
 // Analytics must never break a request: every failure is logged and treated as
@@ -38,5 +39,22 @@ export const createAnalytics = (store: AnalyticsStore, log?: Log): Analytics => 
         }
     };
 
-    return { trackHit, getHitCount };
+    const getHitCounts = async (paths: string[]): Promise<number[]> => {
+
+        if (paths.length === 0) {
+            return [];
+        }
+
+        try {
+            const values = await store.mget(paths.map((path) => ANALYTICS_PREFIX + path));
+
+            return values.map((value) => (value ? Number(value) : 0));
+        } catch (error) {
+            warn('Failed to get hit counts', error);
+
+            return paths.map(() => 0);
+        }
+    };
+
+    return { trackHit, getHitCount, getHitCounts };
 };

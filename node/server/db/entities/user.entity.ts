@@ -1,3 +1,5 @@
+// Laravel's auth table. The Node app authenticates from env credentials (single
+// admin), but the entity stays mapped so the schema remains untouched.
 import { EntitySchema } from 'typeorm';
 
 export interface User {

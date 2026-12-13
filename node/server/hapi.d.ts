@@ -8,6 +8,7 @@ import type { UrlLookup } from './plugins/links/url-cache.ts';
 declare module '@hapi/hapi' {
     interface ServerApplicationState {
         assets: AssetEntry;
+        adminAssets: AssetEntry[];
         dataSource: DataSource;
         cache: CacheStore;
         analytics: Analytics;

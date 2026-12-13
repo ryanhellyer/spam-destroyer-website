@@ -10,6 +10,8 @@ import { isAssetPath } from './paths.ts';
 import analytics from './plugins/analytics/index.ts';
 import type { AnalyticsStore } from './plugins/analytics/analytics.store.ts';
 import assets from './plugins/assets/index.ts';
+import auth from './plugins/auth/index.ts';
+import admin from './plugins/admin/index.ts';
 import cache from './plugins/cache/index.ts';
 import type { CacheStore } from './plugins/cache/index.ts';
 import db from './plugins/db/index.ts';
@@ -17,6 +19,7 @@ import links from './plugins/links/index.ts';
 import pages from './plugins/pages/index.ts';
 import { renderNotFound } from './plugins/pages/pages.routes.ts';
 import redirects from './plugins/redirects/index.ts';
+import session from './plugins/session/index.ts';
 
 export interface CreateServerOptions {
     port?: number;
@@ -60,9 +63,12 @@ export async function createServer(options: CreateServerOptions = {}): Promise<S
         isCached: process.env.NODE_ENV === 'production'
     });
 
+    await server.register(auth);
+    await server.register(session);
     await server.register(links);
     await server.register(redirects);
     await server.register(pages);
+    await server.register(admin);
 
     // Hapi's built-in 404 is JSON. Pages get a real document; API and static
     // requests keep a plain response.

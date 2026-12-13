@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Admin — Spam Destroyer</title>
+    {{#each adminAssets.styles}}
+    <link rel="stylesheet" href="{{this}}">
+    {{/each}}
+</head>
+<body>
+    <div id="admin-app"></div>
+
+    <noscript>This page needs JavaScript. <a href="/login">Log in</a>.</noscript>
+
+    {{#if adminAssets.script}}
+    <script type="module" src="{{adminAssets.script}}"></script>
+    {{/if}}
+</body>
+</html>

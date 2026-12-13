@@ -31,7 +31,8 @@ export default defineConfig({
         emptyOutDir: true,
         rollupOptions: {
             input: {
-                public: resolve('./src/public.ts')
+                public: resolve('./src/public.ts'),
+                admin: resolve('./admin/index.html')
             }
         }
     }

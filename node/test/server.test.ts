@@ -5,6 +5,7 @@ import type { Server } from '@hapi/hapi';
 import { createServer } from '../server/server.ts';
 import { dataSource } from '../server/db/data-source.ts';
 import { PathCounterEntity } from '../server/db/entities/path-counter.entity.ts';
+import { verifyPassword } from '../server/plugins/auth/passwords.ts';
 import { findAll, findByAdminHash, findBySlug, insert } from '../server/plugins/links/links.repository.ts';
 import { createUrlLookup } from '../server/plugins/links/url-cache.ts';
 import type { CacheStore } from '../server/plugins/cache/index.ts';
@@ -46,6 +47,11 @@ const analyticsStore: AnalyticsStore = {
 
         return value === undefined ? null : String(value);
     },
+    mget: async (keys) => keys.map((key) => {
+        const value = analyticsValues.get(key);
+
+        return value === undefined ? null : String(value);
+    }),
     keys: async (pattern) => {
         const prefix = pattern.replace(/\*$/, '');
 
@@ -57,6 +63,19 @@ const analyticsStore: AnalyticsStore = {
 const hit = (path: string): number => analyticsValues.get(ANALYTICS_PREFIX + path) ?? 0;
 
 let server: Server;
+
+const login = (email: string, password: string, next = '/admin/') => server.inject({
+    method: 'POST',
+    url: '/login',
+    payload: { email, password, next }
+});
+
+const cookieFrom = (response: { headers: Record<string, unknown> }): string => {
+    const header = response.headers['set-cookie'];
+    const first = Array.isArray(header) ? header[0] : header;
+
+    return String(first ?? '').split(';')[0];
+};
 
 before(async () => {
     server = await createServer({
@@ -117,6 +136,14 @@ describe('public pages', () => {
         const res = await server.inject({ method: 'GET', url: '/login' });
 
         assert.equal(res.statusCode, 200);
+        assert.match(res.payload, /<form method="POST" action="\/login"/);
+    });
+
+    test('serves the login fragment for history restores', async () => {
+        const res = await server.inject({ method: 'GET', url: '/fragment/login' });
+
+        assert.equal(res.statusCode, 200);
+        assert.doesNotMatch(res.payload, /<!DOCTYPE html>/i);
         assert.match(res.payload, /<form method="POST" action="\/login"/);
     });
 
@@ -354,7 +381,7 @@ describe('create flow', () => {
         assert.equal((res.result as { messages: Record<string, string> }).messages.to, 'Please enter a link.');
     });
 
-    test('renders the temporary magic-link page', async () => {
+    test('serves the admin SPA shell for a magic link without a session', async () => {
         const mapping = await insert({
             slug: 'magic-page',
             url: 'https://example.com/magic',
@@ -364,9 +391,7 @@ describe('create flow', () => {
         const res = await server.inject({ method: 'GET', url: `/admin/${mapping.adminHash}` });
 
         assert.equal(res.statusCode, 200);
-        assert.match(res.payload, /magic-page/);
-        assert.match(res.payload, /https:\/\/example\.com\/magic/);
-        assert.match(res.payload, /Admin page/);
+        assert.match(res.payload, /id="admin-app"/);
     });
 
     test('throttles after ten creates per minute', async () => {
@@ -443,6 +468,7 @@ describe('analytics sync', () => {
         const broken: AnalyticsStore = {
             incr: async () => 0,
             get: async () => { throw new Error('connection refused'); },
+            mget: async () => { throw new Error('connection refused'); },
             keys: async () => [`${ANALYTICS_PREFIX}broken`],
             del: async () => {}
         };
@@ -585,5 +611,285 @@ describe('url lookup', () => {
         assert.equal(await lookup.getUrl('abc'), 'https://db.example');
         assert.equal(await lookup.slugExists('abc'), true);
         await lookup.clearCache('abc');
+    });
+});
+
+
+describe('auth', () => {
+    test('gates the admin area for anonymous requests', async () => {
+        const res = await server.inject({ method: 'GET', url: '/admin/' });
+
+        assert.equal(res.statusCode, 302);
+        assert.equal(res.headers.location, '/login?next=%2Fadmin%2F');
+    });
+
+    test('redirects /admin to the trailing-slash URL', async () => {
+        const res = await server.inject({ method: 'GET', url: '/admin' });
+
+        assert.equal(res.statusCode, 301);
+        assert.equal(res.headers.location, '/admin/');
+    });
+
+    test('returns JSON 401 for the session and link APIs', async () => {
+        const me = await server.inject({ method: 'GET', url: '/api/me' });
+        const list = await server.inject({ method: 'GET', url: '/api/links' });
+
+        assert.equal(me.statusCode, 401);
+        assert.deepEqual(me.result, { error: 'unauthorized' });
+        assert.equal(list.statusCode, 401);
+        assert.deepEqual(list.result, { error: 'unauthorized' });
+    });
+
+    test('logs in, opens the shell, and rehydrates the session', async () => {
+        const response = await login('admin@example.com', 'test-password');
+
+        assert.equal(response.statusCode, 302);
+        assert.equal(response.headers.location, '/admin/');
+
+        const cookie = cookieFrom(response);
+        assert.match(cookie, /^sid=/);
+        assert.match(String((response.headers['set-cookie'] as string[])[0]), /HttpOnly/);
+
+        const admin = await server.inject({ method: 'GET', url: '/admin/', headers: { cookie } });
+        assert.equal(admin.statusCode, 200);
+        assert.match(admin.payload, /id="admin-app"/);
+
+        const me = await server.inject({
+            method: 'GET',
+            url: '/api/me',
+            headers: { cookie, accept: 'application/json' }
+        });
+        assert.equal(me.statusCode, 200);
+
+        assert.deepEqual(me.result, { user: { email: 'admin@example.com' } });
+    });
+
+    test('accepts a Laravel $2y$ hash prefix', async () => {
+        const hash = String(process.env.ADMIN_PASSWORD_HASH).replace(/^\$2[aby]\$/, '$2y$');
+
+        assert.equal(await verifyPassword('test-password', hash), true);
+        assert.equal(await verifyPassword('wrong-password', hash), false);
+    });
+
+    test('rejects a bad password', async () => {
+        const response = await login('admin@example.com', 'wrong-password');
+
+        assert.equal(response.statusCode, 401);
+        assert.match(response.payload, /Invalid email or password\./);
+    });
+
+    test('renders a validation error for a malformed login', async () => {
+        const response = await server.inject({
+            method: 'POST',
+            url: '/login',
+            payload: { email: 'not-an-email', password: '' }
+        });
+
+        assert.equal(response.statusCode, 400);
+        assert.match(response.payload, /Enter a valid email address and password\./);
+    });
+
+    test('refuses to redirect to another origin', async () => {
+        const response = await login('admin@example.com', 'test-password', '//evil.example');
+
+        assert.equal(response.statusCode, 302);
+        assert.equal(response.headers.location, '/admin/');
+    });
+
+    test('serves the shell for an unknown admin hash', async () => {
+        const res = await server.inject({ method: 'GET', url: '/admin/does-not-exist' });
+
+        assert.equal(res.statusCode, 200);
+        assert.match(res.payload, /id="admin-app"/);
+    });
+
+    test('clears the session cookie on logout', async () => {
+        const response = await login('admin@example.com', 'test-password');
+        const cookie = cookieFrom(response);
+
+        const cleared = await server.inject({
+            method: 'POST',
+            url: '/logout',
+            headers: { cookie, accept: 'application/json' }
+        });
+
+        assert.equal(cleared.statusCode, 200);
+        assert.deepEqual(cleared.result, { ok: true });
+
+        const setCookie = String((cleared.headers['set-cookie'] as string[])[0] ?? '');
+        assert.match(setCookie, /^sid=/);
+        assert.match(setCookie, /Max-Age=0/);
+    });
+
+    test('throttles repeated login attempts from one IP', async () => {
+        const headers = { 'x-forwarded-for': '203.0.113.7' };
+
+        for (let attempt = 0; attempt < 10; attempt++) {
+            const res = await server.inject({
+                method: 'POST',
+                url: '/login',
+                headers,
+                payload: { email: 'admin@example.com', password: 'wrong-password', next: '/admin/' }
+            });
+
+            assert.equal(res.statusCode, 401, `attempt ${attempt}`);
+        }
+
+        const blocked = await server.inject({
+            method: 'POST',
+            url: '/login',
+            headers,
+            payload: { email: 'admin@example.com', password: 'wrong-password', next: '/admin/' }
+        });
+
+        assert.equal(blocked.statusCode, 429);
+        assert.match(blocked.payload, /Too many login attempts\./);
+    });
+});
+
+describe('links api', () => {
+    let cookie: string;
+
+    const headers = (): Record<string, string> => ({ cookie, accept: 'application/json' });
+
+    before(async () => {
+        const response = await login('admin@example.com', 'test-password');
+        cookie = cookieFrom(response);
+    });
+
+    test('lists links with live totals and hits per week', async () => {
+        const mapping = await insert({
+            slug: 'api-list',
+            url: 'https://example.com/list',
+            adminHash: 'api-list-hash'
+        });
+
+        analyticsValues.set(`${ANALYTICS_PREFIX}/check/${mapping.slug}`, 5);
+
+        const res = await server.inject({ method: 'GET', url: '/api/links', headers: headers() });
+
+        assert.equal(res.statusCode, 200);
+
+        const body = res.result as { links: Array<{ adminHash: string; totalHits: number; hitsPerWeek: number }> };
+        const link = body.links.find((item) => item.adminHash === 'api-list-hash');
+
+        assert.ok(link);
+        assert.equal(link.totalHits, 5);
+        assert.equal(link.hitsPerWeek, 5, 'a new link is one week old');
+    });
+
+    test('returns a single link by magic hash', async () => {
+        const mapping = await insert({
+            slug: 'api-single',
+            url: 'https://example.com/single',
+            adminHash: 'api-single-hash'
+        });
+
+        const res = await server.inject({ method: 'GET', url: `/api/links/${mapping.adminHash}` });
+
+        assert.equal(res.statusCode, 200);
+        assert.equal((res.result as { link: { slug: string } }).link.slug, 'api-single');
+    });
+
+    test('updates slug, destination and email', async () => {
+        const mapping = await insert({
+            slug: 'api-update',
+            url: 'https://example.com/old',
+            adminHash: 'api-update-hash'
+        });
+
+        const res = await server.inject({
+            method: 'PUT',
+            url: `/api/links/${mapping.adminHash}`,
+            headers: headers(),
+            payload: {
+                from: 'api-updated',
+                to: 'https://example.com/new',
+                email: 'updated@example.com'
+            }
+        });
+
+        assert.equal(res.statusCode, 200);
+        assert.equal((res.result as { link: { slug: string } }).link.slug, 'api-updated');
+
+        const updated = await findByAdminHash('api-update-hash');
+        assert.equal(updated?.slug, 'api-updated');
+        assert.equal(updated?.url, 'https://example.com/new');
+        assert.equal(updated?.email, 'updated@example.com');
+    });
+
+    test('rejects a slug that another link already uses', async () => {
+        await insert({ slug: 'taken-a', url: 'https://example.com/a', adminHash: 'taken-a-hash' });
+        await insert({ slug: 'taken-b', url: 'https://example.com/b', adminHash: 'taken-b-hash' });
+
+        const res = await server.inject({
+            method: 'PUT',
+            url: '/api/links/taken-a-hash',
+            headers: headers(),
+            payload: { from: 'taken-b', to: 'https://example.com/a' }
+        });
+
+        assert.equal(res.statusCode, 400);
+        assert.equal(
+            (res.result as { messages: Record<string, string> }).messages.from,
+            'That link is already taken.'
+        );
+    });
+
+    test('rejects an invalid slug', async () => {
+        await insert({ slug: 'api-invalid', url: 'https://example.com/invalid', adminHash: 'api-invalid-hash' });
+
+        const res = await server.inject({
+            method: 'PUT',
+            url: '/api/links/api-invalid-hash',
+            headers: headers(),
+            payload: { from: 'bad slug', to: 'https://example.com/invalid' }
+        });
+
+        assert.equal(res.statusCode, 400);
+        assert.match(
+            (res.result as { messages: Record<string, string> }).messages.from ?? '',
+            /Use only letters, numbers, hyphens and underscores\./
+        );
+    });
+
+    test('answers slug availability, ignoring the current link', async () => {
+        const mapping = await insert({
+            slug: 'avail-a',
+            url: 'https://example.com/avail',
+            adminHash: 'avail-a-hash'
+        });
+
+        const free = await server.inject({ method: 'GET', url: '/api/links/slug-available?slug=free-slug&hash=nope' });
+        const taken = await server.inject({ method: 'GET', url: '/api/links/slug-available?slug=avail-a&hash=nope' });
+        const own = await server.inject({
+            method: 'GET',
+            url: `/api/links/slug-available?slug=avail-a&hash=${mapping.adminHash}`
+        });
+
+        assert.deepEqual(free.result, { available: true });
+        assert.deepEqual(taken.result, { available: false });
+        assert.deepEqual(own.result, { available: true });
+    });
+
+    test('deletes a link by magic hash', async () => {
+        const mapping = await insert({
+            slug: 'api-delete',
+            url: 'https://example.com/delete',
+            adminHash: 'api-delete-hash'
+        });
+
+        const res = await server.inject({ method: 'DELETE', url: `/api/links/${mapping.adminHash}` });
+
+        assert.equal(res.statusCode, 200);
+        assert.deepEqual(res.result, { deleted: true });
+        assert.equal(await findByAdminHash(mapping.adminHash), null);
+    });
+
+    test('returns a JSON 404 for an unknown hash', async () => {
+        const res = await server.inject({ method: 'GET', url: '/api/links/nope' });
+
+        assert.equal(res.statusCode, 404);
+        assert.deepEqual(res.result, { error: 'not found' });
     });
 });

@@ -4,6 +4,7 @@ import type { Server } from '@hapi/hapi';
 import type { AssetEntry } from '../../types.ts';
 
 const ENTRY = 'src/public.ts';
+const ADMIN_ENTRY = 'admin/index.html';
 
 interface ManifestRecord {
     file: string;
@@ -18,9 +19,9 @@ export interface AssetsPluginOptions {
     rootDir: string;
 }
 
-// Reads Vite's build manifest, exposes the entry's hashed files, and serves the
-// build output plus the copied public assets. Nginx short-circuits both in
-// production; these routes keep `npm run dev` working without it.
+// Reads Vite's build manifest, exposes both entries' hashed files, and serves
+// the build output plus the copied public assets. Nginx short-circuits these in
+// production; the routes keep `npm run dev` working without it.
 export default {
     name: 'assets',
     version: '1.0.0',
@@ -44,11 +45,32 @@ export default {
             styles: (entry?.css ?? []).map((file) => `/${file}`)
         };
 
+        const adminEntry = manifest[ADMIN_ENTRY];
+
+        const adminAssets: AssetEntry[] = adminEntry
+            ? [{
+                script: `/admin/${adminEntry.file}`,
+                styles: (adminEntry.css ?? []).map((file) => `/admin/${file}`)
+            }]
+            : [];
+
         server.app.assets = assets;
+        server.app.adminAssets = adminAssets;
 
         server.route({
             method: 'GET',
             path: '/assets/{param*}',
+            handler: {
+                directory: {
+                    path: 'dist/assets',
+                    index: false
+                }
+            }
+        });
+
+        server.route({
+            method: 'GET',
+            path: '/admin/assets/{param*}',
             handler: {
                 directory: {
                     path: 'dist/assets',

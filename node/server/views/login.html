@@ -3,10 +3,14 @@
 <main>
 	<section class="primary">
 		<div class="wrapper" style="max-width:500px">
+			{{#if error}}
+			<div class="inline-error" role="alert">{{error}}</div>
+			{{/if}}
 			<form method="POST" action="/login" class="wide">
+				<input type="hidden" name="next" value="{{next}}">
 				<p>
 					<label for="email">Email</label>
-					<input id="email" type="email" name="email" required autofocus>
+					<input id="email" type="email" name="email" value="{{email}}" required autofocus>
 				</p>
 				<p>
 					<label for="password">Password</label>

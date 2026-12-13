@@ -42,7 +42,7 @@ node/
 ├── scripts/
 │   ├── generate-migration.ts
 │   ├── sync-analytics.ts           # replaces analytics:sync
-│   └── create-user.ts              # replaces /register
+│   └── hash-password.ts            # prints a bcrypt hash for .env
 ├── server/
 │   ├── server.ts
 │   ├── db/
@@ -106,6 +106,9 @@ Keep MariaDB in production and SQLite locally/in tests, driven by the existing
 | `UrlMapping` | `url_mappings` | `id`, `slug` unique varchar(255), `url` varchar(255), `hit_count` int unsigned default 0, `admin_hash` unique varchar(255), `email` varchar(255) null, `created_at`, `updated_at` |
 | `PathCounter` | `path_counters` | `id`, `path` unique varchar(255), `hit_count` int unsigned default 0, `created_at`, `updated_at` |
 | `User` | `users` | `id`, `name`, `email` unique, `email_verified_at` null, `password`, `remember_token` null, `created_at`, `updated_at` |
+
+The `users` table is kept because it exists in the production schema; the Node
+app authenticates from `.env` and never reads it.
 
 - Entity properties are camelCase; every column sets `name:` to the existing
   snake_case name. Explicit lengths, `unsigned: true`, `createDate`/`updateDate`.
@@ -209,20 +212,21 @@ per-field messages.
 
 ## Auth and security
 
-- Keep the `users` table and log in with email + password against it; verify
-  Laravel's bcrypt hashes (normalise a `$2y$` prefix to `$2a$` before
-  `bcrypt.compare` — same algorithm). This preserves existing accounts. No
-  remember-me token.
+- Single admin from `.env`: `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH` (bcrypt).
+  `npm run password:hash -- "…"` prints a hash to paste into `.env`. Verify with
+  `bcrypt.compare` after normalising a `$2y$` prefix. The `users` table stays for
+  schema parity but is unused.
 - Hapi cookie session (iron, `sid`, HttpOnly, SameSite=Lax, 24h, Secure in prod)
   from `@hapi/cookie`, secret from `SESSION_SECRET` — Laravel's DB sessions
   cannot be reused, so admins log in once after cutover. The `sessions`, `cache`
   and `jobs` tables remain but are unused.
-- `POST /` keeps the `10` requests/minute per IP throttle (Redis `INCR` + TTL).
+- The session carries a short fingerprint of the password hash, so changing the
+  env password invalidates existing cookies.
+- `POST /` keeps the `10` requests/minute per IP throttle (Redis `INCR` + TTL);
+  `POST /login` uses the same guard.
 - CSRF: SameSite=Lax plus the signed cookie is sufficient for the authenticated
   mutations (cross-site POSTs carry no cookie); no `@hapi/crumb`, matching
   `samedi.test`. Add it later if you want Laravel-parity tokens.
-- `npm run user:create -- name email password` replaces `/register` (bcrypt
-  hash, `BCRYPT_ROUNDS` respected).
 
 ## PHP → Node map
 
@@ -242,7 +246,7 @@ per-field messages.
 | `resources/css/style.css`, images, fonts | `public/` + the kept copy plugins |
 | `resources/js/app.js` | `src/public.ts` + `src/islands/` |
 | `AuthenticatedSessionController`, login package | `plugins/auth/` |
-| `User` + `/register` | `User` entity + `scripts/create-user.ts` |
+| `User` + `/register` | `User` entity (schema parity only) + `scripts/hash-password.ts` |
 
 ## Build stages
 
@@ -254,7 +258,7 @@ per-field messages.
 | 2b | Public fragment navigation (A.5): htmx, `/fragment/*`, `#content` swaps, head/body sync | footer and back links swap without a reload; back/forward works; JS-off links still work |
 | 3 | Redirect engine + analytics: `/check`, `/checking`, hit tracking, sync script | 302 + `Location` + empty body; `/checking` contains no script tag; sync moves counters into SQL and clears Redis |
 | 4 | Create flow: `POST /` (form + JSON), slug generation, retry, throttle, home island | works with JS off; island shows inline errors and lands on `/admin/{hash}` |
-| 5 | Auth: login/logout, cookie strategy, `/api/me`, admin gate, `user:create` | anonymous `/admin/` → `/login?next=%2Fadmin%2F`; existing credentials work |
+| 5 | Auth: login/logout, cookie strategy, `/api/me`, admin gate, `password:hash` | anonymous `/admin/` → `/login?next=%2Fadmin%2F`; env credentials work |
 | 6 | Admin SPA: router, Pinia, dashboard, edit view, link APIs | dashboard lists every mapping with correct totals; magic link works; edit/delete work without reload |
 | 7 | Parity checks: path tracking, 404 tracking, meta/noindex, structured data | analytics keys match the rules above; no bundle on `/check`/`/checking`/`/up` |
 | 8 | Tests, deploy, cutover | `npm run test:all` green; `deploy.sh`/nginx/systemd updated; production smoke test passes |
@@ -313,8 +317,8 @@ that is the only place a silent drift would split the analytics data.
 2. Public pages use htmx fragment navigation (`#content` swaps) in addition to
    islands, so legal/login pages load the shared bundle. Accepted for in-page
    navigation; the redirect endpoints still load nothing.
-3. Keep the `users` table + email/password login (vs. samedi's env-only admin
-   credentials and no `users` table).
+3. Single admin from `.env` (`ADMIN_EMAIL` + `ADMIN_PASSWORD_HASH`), as in
+   samedi. The `users` table stays for schema parity but is unused.
 4. URL lookup cache moves to Redis DB 1, same keys/TTL (vs. keeping the `cache`
    table or dropping the cache).
 5. Drop the demo auth routes (register/reset/verify). Registration currently
@@ -333,7 +337,7 @@ server-driven), email delivery, and any change to `samedi.test`.
 | Risk | Mitigation |
 |---|---|
 | SQLite/MariaDB DDL divergence | Schema-API migrations, run in tests; baseline guarded by `hasTable` |
-| Laravel `$2y$` bcrypt hashes rejected | Normalise the prefix; add a test with a real Laravel hash |
+| A `$2y$` hash in `.env` is rejected | Normalise the prefix in `verifyPassword`; unit tested |
 | Analytics key drift | Pin key strings in tests; drain the old prefix before cutover |
 | SPA breaks magic links | `/admin/{hash}` keeps its URL and is served unauthenticated; Playwright covers a direct hit |
 | PageSpeed regression | One public bundle (htmx + Vue, ~58 kB gzip); nothing on `/check`/`/checking`/`/up`; measure after the island lands |
