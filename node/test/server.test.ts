@@ -4,8 +4,8 @@ import type { Server } from '@hapi/hapi';
 import { createServer } from '../server/server.ts';
 import { dataSource } from '../server/db/data-source.ts';
 import { findAll, findByAdminHash, insert } from '../server/plugins/links/links.repository.ts';
-import { createUrlLookup } from '../server/services/url-lookup.ts';
-import type { CacheStore } from '../server/services/cache.ts';
+import { createUrlLookup } from '../server/plugins/links/url-cache.ts';
+import type { CacheStore } from '../server/plugins/cache/index.ts';
 
 // DATABASE_FILE=:memory: is set by `npm test` before the process starts, so the
 // DataSource never touches data/app.sqlite.

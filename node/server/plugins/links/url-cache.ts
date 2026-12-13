@@ -1,4 +1,4 @@
-import type { CacheStore } from './cache.ts';
+import type { CacheStore } from '../cache/index.ts';
 
 export const CACHE_TTL = 3600;
 export const CACHE_PREFIX = 'url_mapping:';
