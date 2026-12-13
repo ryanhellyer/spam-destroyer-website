@@ -39,7 +39,21 @@ export const remove = async (id: number): Promise<void> => {
     await repository().delete({ id });
 };
 
-export const addHits = async (slug: string, delta: number): Promise<void> => {
+export const addHits = async (slug: string, delta: number): Promise<boolean> => {
 
-    await repository().increment({ slug }, 'hitCount', delta);
+    return dataSource.transaction(async (manager) => {
+
+        const repository = manager.getRepository(UrlMappingEntity);
+        const mapping = await repository.findOne({ where: { slug } });
+
+        if (!mapping) {
+            return false;
+        }
+
+        mapping.hitCount += delta;
+        mapping.updatedAt = new Date();
+        await repository.save(mapping);
+
+        return true;
+    });
 };

@@ -6,20 +6,25 @@ import Inert from '@hapi/inert';
 import Vision from '@hapi/vision';
 import Handlebars from 'handlebars';
 import { dataSource } from './db/data-source.ts';
+import { isAssetPath } from './paths.ts';
+import analytics from './plugins/analytics/index.ts';
+import type { AnalyticsStore } from './plugins/analytics/analytics.store.ts';
 import assets from './plugins/assets/index.ts';
+import cache from './plugins/cache/index.ts';
+import type { CacheStore } from './plugins/cache/index.ts';
 import db from './plugins/db/index.ts';
+import links from './plugins/links/index.ts';
 import pages from './plugins/pages/index.ts';
 import { renderNotFound } from './plugins/pages/pages.routes.ts';
+import redirects from './plugins/redirects/index.ts';
 
 export interface CreateServerOptions {
     port?: number;
     host?: string;
+    // Tests inject in-memory stores so no Redis server is required.
+    cacheStore?: CacheStore;
+    analyticsStore?: AnalyticsStore;
 }
-
-const statics = ['/style.css', '/robots.txt', '/favicon.ico'];
-
-const isStatic = (path: string): boolean =>
-    statics.includes(path) || ['/assets/', '/images/', '/fonts/'].some((prefix) => path.startsWith(prefix));
 
 // Builds the server without listening, so tests can use server.inject().
 export async function createServer(options: CreateServerOptions = {}): Promise<Server> {
@@ -41,6 +46,8 @@ export async function createServer(options: CreateServerOptions = {}): Promise<S
     await server.register(Inert);
     await server.register({ plugin: assets, options: { rootDir } });
     await server.register({ plugin: db, options: { dataSource } });
+    await server.register({ plugin: cache, options: { store: options.cacheStore } });
+    await server.register({ plugin: analytics, options: { store: options.analyticsStore } });
 
     await server.register(Vision);
     server.views({
@@ -53,6 +60,8 @@ export async function createServer(options: CreateServerOptions = {}): Promise<S
         isCached: process.env.NODE_ENV === 'production'
     });
 
+    await server.register(links);
+    await server.register(redirects);
     await server.register(pages);
 
     // Hapi's built-in 404 is JSON. Pages get a real document; API and static
@@ -69,7 +78,7 @@ export async function createServer(options: CreateServerOptions = {}): Promise<S
             return h.response({ error: 'not found' }).code(404);
         }
 
-        if (isStatic(request.path)) {
+        if (isAssetPath(request.path)) {
             return h.continue;
         }
 

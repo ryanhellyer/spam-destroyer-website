@@ -1,4 +1,5 @@
 import type { Request } from '@hapi/hapi';
+import { baseUrl } from '../../url.ts';
 
 export interface PageDefinition {
     path: string;
@@ -27,7 +28,6 @@ const DEFAULT_AVATAR_ALT = 'Robot being attacked by human';
 
 const locale = (process.env.APP_LOCALE ?? 'en').replace('_', '-');
 
-const baseUrl = (request: Request): string => (process.env.APP_URL ?? request.url.origin).replace(/\/+$/, '');
 
 const structuredData = (base: string): string => JSON.stringify({
     '@context': 'https://schema.org',
@@ -150,3 +150,5 @@ export const notFoundPage: PageDefinition = {
     headerForm: false,
     headerButton: { href: '/', label: 'Back to Home Page', hxGet: '/fragment/', hxPush: '/' }
 };
+
+export const homePage = pages.find((page) => page.path === '/') as PageDefinition;

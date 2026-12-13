@@ -141,9 +141,11 @@ Redis remains the source of unsynced counters; TypeORM owns SQL.
   - `onPreResponse`, `GET` + `200`: skip `/checking/*`, `/assets/*`,
     `/admin/assets/*`, `/style.css`, `/images/*`, `/fonts/*`, `/api/*`, `/up`.
   - Every `/admin/*` (including `/admin`) records the single path `/admin`.
+  - `GET /fragment/...` records its canonical page (`/fragment/privacy-policy/`
+    counts as `privacy-policy`), so htmx navigation is not counted twice.
   - Other paths record the path without leading/trailing slashes (Laravel
     `request->path()`), e.g. `privacy-policy`.
-  - A 404 records the literal path `404`.
+  - A 404 records the literal path `404`; a missing static file does not.
   - The sync normalises stored paths to a leading slash (`/privacy-policy`),
     keeps `404` as-is, and maps `/check/{slug}` onto `url_mappings.hit_count`.
 - `scripts/sync-analytics.ts` ports `AnalyticsSyncService`: `KEYS analytics:hit:*`,

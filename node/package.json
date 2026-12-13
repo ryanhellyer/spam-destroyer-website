@@ -10,6 +10,7 @@
         "build": "vite build",
         "migration:generate": "node --env-file-if-exists=.env scripts/generate-migration.ts",
         "seed": "node --env-file-if-exists=.env scripts/seed.ts",
+        "analytics:sync": "node --env-file-if-exists=.env scripts/sync-analytics.ts",
         "typecheck": "tsc --noEmit",
         "test": "DATABASE_FILE=:memory: DB_CONNECTION=sqlite APP_URL=https://spam-destroyer.test APP_KEY=base64:test-key NODE_ENV=test node --test test/server.test.ts"
     },
@@ -22,6 +23,7 @@
         "handlebars": "^4.7.10",
         "htmx.org": "^2.0.11",
         "ioredis": "^6.1.1",
+        "joi": "^18.3.2",
         "mysql2": "^3.26.6",
         "typeorm": "^1.1.4",
         "vue": "^3.5.47"

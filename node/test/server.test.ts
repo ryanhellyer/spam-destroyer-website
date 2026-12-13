@@ -1,18 +1,69 @@
 import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import Crypto from 'node:crypto';
 import type { Server } from '@hapi/hapi';
 import { createServer } from '../server/server.ts';
 import { dataSource } from '../server/db/data-source.ts';
-import { findAll, findByAdminHash, insert } from '../server/plugins/links/links.repository.ts';
+import { PathCounterEntity } from '../server/db/entities/path-counter.entity.ts';
+import { findAll, findByAdminHash, findBySlug, insert } from '../server/plugins/links/links.repository.ts';
 import { createUrlLookup } from '../server/plugins/links/url-cache.ts';
 import type { CacheStore } from '../server/plugins/cache/index.ts';
+import { ANALYTICS_PREFIX } from '../server/plugins/analytics/analytics.store.ts';
+import type { AnalyticsStore } from '../server/plugins/analytics/analytics.store.ts';
+import {
+    createSyncService,
+    extractSlugFromCheckPath,
+    normalizePathForStorage
+} from '../server/plugins/analytics/sync.service.ts';
 
 // DATABASE_FILE=:memory: is set by `npm test` before the process starts, so the
-// DataSource never touches data/app.sqlite.
+// DataSource never touches data/app.sqlite. Redis is replaced by maps, so the
+// suite has no external services.
+const cacheValues = new Map<string, string>();
+const analyticsValues = new Map<string, number>();
+
+const cacheStore: CacheStore = {
+    get: async (key) => cacheValues.get(key) ?? null,
+    set: async (key, value) => { cacheValues.set(key, value); },
+    del: async (...keys) => { keys.forEach((key) => cacheValues.delete(key)); },
+    increment: async (key) => {
+        const next = (Number(cacheValues.get(key)) || 0) + 1;
+        cacheValues.set(key, String(next));
+
+        return next;
+    }
+};
+
+const analyticsStore: AnalyticsStore = {
+    incr: async (key) => {
+        const next = (analyticsValues.get(key) ?? 0) + 1;
+        analyticsValues.set(key, next);
+
+        return next;
+    },
+    get: async (key) => {
+        const value = analyticsValues.get(key);
+
+        return value === undefined ? null : String(value);
+    },
+    keys: async (pattern) => {
+        const prefix = pattern.replace(/\*$/, '');
+
+        return [...analyticsValues.keys()].filter((key) => key.startsWith(prefix));
+    },
+    del: async (key) => { analyticsValues.delete(key); }
+};
+
+const hit = (path: string): number => analyticsValues.get(ANALYTICS_PREFIX + path) ?? 0;
+
 let server: Server;
 
 before(async () => {
-    server = await createServer({ port: 0 });
+    server = await createServer({
+        port: 0,
+        cacheStore,
+        analyticsStore
+    });
     await server.initialize();
 });
 
@@ -30,7 +81,7 @@ describe('public pages', () => {
         assert.match(res.payload, /Spam <span>Destroyer<\/span>/);
         assert.match(res.payload, /Loved by communities worldwide/);
         assert.match(res.payload, /10K\+/);
-        assert.match(res.payload, /<form method="POST" action="\/">/);
+        assert.match(res.payload, /<div data-island="protect-link">/);
         assert.match(res.payload, /href="\/style.css"/);
         assert.match(res.payload, /application\/ld\+json/);
     });
@@ -42,6 +93,31 @@ describe('public pages', () => {
         assert.match(res.payload, /Privacy Policy/);
         assert.match(res.payload, /<meta name="robots" content="noindex"/);
         assert.match(res.payload, /hx-get="\/fragment\/privacy-policy\/"/);
+    });
+
+    test('renders the legal notice', async () => {
+        const res = await server.inject({ method: 'GET', url: '/legal-notice/' });
+
+        assert.equal(res.statusCode, 200);
+        assert.match(res.payload, /Friedrichstraße/);
+        assert.match(res.payload, /hx-get="\/fragment\/legal-notice\/"/);
+    });
+
+    test('redirects the bare legal paths to their canonical trailing slash', async () => {
+        const privacy = await server.inject({ method: 'GET', url: '/privacy-policy' });
+        const legal = await server.inject({ method: 'GET', url: '/legal-notice' });
+
+        assert.equal(privacy.statusCode, 301);
+        assert.equal(privacy.headers.location, '/privacy-policy/');
+        assert.equal(legal.statusCode, 301);
+        assert.equal(legal.headers.location, '/legal-notice/');
+    });
+
+    test('renders the login form', async () => {
+        const res = await server.inject({ method: 'GET', url: '/login' });
+
+        assert.equal(res.statusCode, 200);
+        assert.match(res.payload, /<form method="POST" action="\/login"/);
     });
 
     test('serves the home fragment without the layout', async () => {
@@ -69,31 +145,6 @@ describe('public pages', () => {
         assert.equal(res.statusCode, 404);
         assert.doesNotMatch(res.payload, /<!DOCTYPE html>/i);
         assert.match(res.payload, /Page Not Found/);
-    });
-
-    test('renders the legal notice', async () => {
-        const res = await server.inject({ method: 'GET', url: '/legal-notice/' });
-
-        assert.equal(res.statusCode, 200);
-        assert.match(res.payload, /Friedrichstraße/);
-        assert.match(res.payload, /hx-get="\/fragment\/legal-notice\/"/);
-    });
-
-    test('redirects the bare legal paths to their canonical trailing slash', async () => {
-        const privacy = await server.inject({ method: 'GET', url: '/privacy-policy' });
-        const legal = await server.inject({ method: 'GET', url: '/legal-notice' });
-
-        assert.equal(privacy.statusCode, 301);
-        assert.equal(privacy.headers.location, '/privacy-policy/');
-        assert.equal(legal.statusCode, 301);
-        assert.equal(legal.headers.location, '/legal-notice/');
-    });
-
-    test('renders the login form without JavaScript', async () => {
-        const res = await server.inject({ method: 'GET', url: '/login' });
-
-        assert.equal(res.statusCode, 200);
-        assert.match(res.payload, /<form method="POST" action="\/login"/);
     });
 
     test('returns a real HTML 404 for unknown paths', async () => {
@@ -125,6 +176,293 @@ describe('public pages', () => {
 
         assert.equal(res.statusCode, 404);
         assert.doesNotMatch(String(res.headers['content-type']), /text\/html/);
+    });
+});
+
+describe('redirect engine', () => {
+    test('check redirects to checking, records the click once, and checking has no bundle', async () => {
+        const mapping = await insert({
+            slug: 'redirect123',
+            url: 'https://example.com/landing',
+            adminHash: 'redirect-hash'
+        });
+
+        analyticsValues.clear();
+
+        const check = await server.inject({ method: 'GET', url: `/check/${mapping.slug}` });
+
+        assert.equal(check.statusCode, 302);
+        assert.equal(check.headers.location, `/checking/${mapping.slug}`);
+        assert.equal(check.payload, '');
+        assert.equal(hit(`/check/${mapping.slug}`), 1);
+
+        const checking = await server.inject({ method: 'GET', url: `/checking/${mapping.slug}` });
+
+        assert.equal(checking.statusCode, 200);
+        assert.match(checking.payload, /https:\/\/example\.com\/landing/);
+        assert.doesNotMatch(checking.payload, /<script src/);
+        assert.doesNotMatch(checking.payload, /type="module"/);
+        assert.equal(hit(`/check/${mapping.slug}`), 1, 'checking must not be counted again');
+        assert.equal(hit(`checking/${mapping.slug}`), 0, 'checking is in the skip list');
+    });
+
+    test('an unknown check slug is a 404 and records a 404', async () => {
+        analyticsValues.clear();
+
+        const res = await server.inject({ method: 'GET', url: '/check/does-not-exist' });
+
+        assert.equal(res.statusCode, 404);
+        assert.equal(hit('404'), 1);
+        assert.equal(hit('/check/does-not-exist'), 0);
+    });
+
+    test('an unknown checking slug is a 404', async () => {
+        const res = await server.inject({ method: 'GET', url: '/checking/does-not-exist' });
+
+        assert.equal(res.statusCode, 404);
+    });
+
+    test('escapes a URL that tries to break out of the inline script', async () => {
+        await insert({
+            slug: 'scriptslug',
+            url: 'https://example.com/</script><script>alert(1)</script>',
+            adminHash: 'script-hash'
+        });
+
+        const res = await server.inject({ method: 'GET', url: '/checking/scriptslug' });
+
+        assert.equal(res.statusCode, 200);
+        assert.doesNotMatch(res.payload, /<\/script><script>/);
+        assert.match(res.payload, /\\u003C/);
+    });
+});
+
+describe('analytics tracking', () => {
+    test('tracks the home page under the empty path', async () => {
+        analyticsValues.clear();
+
+        await server.inject({ method: 'GET', url: '/' });
+
+        assert.equal(hit(''), 1);
+    });
+
+    test('counts a fragment as its canonical page', async () => {
+        analyticsValues.clear();
+
+        await server.inject({ method: 'GET', url: '/fragment/privacy-policy/' });
+
+        assert.equal(hit('privacy-policy'), 1);
+    });
+
+    test('normalises every admin page to /admin', async () => {
+        const mapping = await insert({
+            slug: 'admin-tracking',
+            url: 'https://example.com/admin',
+            adminHash: 'admin-tracking-hash'
+        });
+
+        analyticsValues.clear();
+
+        await server.inject({ method: 'GET', url: `/admin/${mapping.adminHash}` });
+
+        assert.equal(hit('/admin'), 1);
+    });
+
+    test('skips the health check', async () => {
+        analyticsValues.clear();
+
+        await server.inject({ method: 'GET', url: '/up' });
+
+        assert.equal(analyticsValues.size, 0);
+    });
+
+    test('tracks rendered and API 404s as 404, but ignores static misses', async () => {
+        analyticsValues.clear();
+
+        await server.inject({ method: 'GET', url: '/fragment/nope' });
+        await server.inject({ method: 'GET', url: '/api/nope' });
+        await server.inject({ method: 'GET', url: '/images/missing.png' });
+
+        assert.equal(hit('404'), 2);
+    });
+});
+
+describe('create flow', () => {
+    test('creates a link from the plain form and redirects to the magic link', async () => {
+        const res = await server.inject({
+            method: 'POST',
+            url: '/',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            payload: 'to=https%3A%2F%2Fexample.com%2Fform'
+        });
+
+        assert.equal(res.statusCode, 302);
+
+        const location = String(res.headers.location);
+        assert.match(location, /^\/admin\/[a-f0-9]{64}\?created=1$/);
+
+        const adminHash = location.split('/')[2]?.split('?')[0] ?? '';
+        const mapping = await findByAdminHash(adminHash);
+
+        assert.equal(mapping?.url, 'https://example.com/form');
+        assert.equal(mapping?.slug.length, 16);
+
+        const expected = Crypto.createHmac('sha256', String(process.env.APP_KEY))
+            .update(mapping?.slug ?? '')
+            .digest('hex');
+
+        assert.equal(adminHash, expected);
+    });
+
+    test('creates a link from JSON and returns an absolute admin URL', async () => {
+        const res = await server.inject({
+            method: 'POST',
+            url: '/',
+            headers: { accept: 'application/json' },
+            payload: { to: 'https://example.com/json' }
+        });
+
+        assert.equal(res.statusCode, 201);
+        assert.match(
+            (res.result as { adminUrl: string }).adminUrl,
+            /^https:\/\/spam-destroyer\.test\/admin\/[a-f0-9]{64}$/
+        );
+    });
+
+    test('rejects an invalid URL with an inline error and preserves the value', async () => {
+        const res = await server.inject({
+            method: 'POST',
+            url: '/',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            payload: 'to=not-a-url'
+        });
+
+        assert.equal(res.statusCode, 400);
+        assert.match(res.payload, /Please enter a valid link\./);
+        assert.match(res.payload, /value="not-a-url"/);
+    });
+
+    test('rejects a missing URL in the JSON branch', async () => {
+        const res = await server.inject({
+            method: 'POST',
+            url: '/',
+            headers: { accept: 'application/json' },
+            payload: {}
+        });
+
+        assert.equal(res.statusCode, 400);
+        assert.equal((res.result as { messages: Record<string, string> }).messages.to, 'Please enter a link.');
+    });
+
+    test('renders the temporary magic-link page', async () => {
+        const mapping = await insert({
+            slug: 'magic-page',
+            url: 'https://example.com/magic',
+            adminHash: 'magic-page-hash'
+        });
+
+        const res = await server.inject({ method: 'GET', url: `/admin/${mapping.adminHash}` });
+
+        assert.equal(res.statusCode, 200);
+        assert.match(res.payload, /magic-page/);
+        assert.match(res.payload, /https:\/\/example\.com\/magic/);
+        assert.match(res.payload, /Admin page/);
+    });
+
+    test('throttles after ten creates per minute', async () => {
+        cacheValues.clear();
+
+        for (let index = 0; index < 10; index++) {
+            const res = await server.inject({
+                method: 'POST',
+                url: '/',
+                headers: { accept: 'application/json' },
+                payload: { to: `https://example.com/throttle-${index}` }
+            });
+
+            assert.equal(res.statusCode, 201, `request ${index}`);
+        }
+
+        const blocked = await server.inject({
+            method: 'POST',
+            url: '/',
+            headers: { accept: 'application/json' },
+            payload: { to: 'https://example.com/throttle-blocked' }
+        });
+
+        assert.equal(blocked.statusCode, 429);
+        assert.deepEqual(blocked.result, { error: 'rate limited' });
+    });
+});
+
+describe('analytics sync', () => {
+    test('folds counters into SQL and deletes the keys', async () => {
+        const mapping = await insert({
+            slug: 'sync-slug',
+            url: 'https://example.com/sync',
+            adminHash: 'sync-hash'
+        });
+
+        analyticsValues.clear();
+        analyticsValues.set(`${ANALYTICS_PREFIX}/check/${mapping.slug}`, 3);
+        analyticsValues.set(`${ANALYTICS_PREFIX}privacy-policy`, 2);
+        analyticsValues.set(`${ANALYTICS_PREFIX}404`, 1);
+        analyticsValues.set(`${ANALYTICS_PREFIX}admin`, 4);
+
+        const result = await createSyncService(analyticsStore)();
+
+        assert.equal(result.synced, 4);
+        assert.deepEqual(result.errors, []);
+        assert.equal((await findBySlug(mapping.slug))?.hitCount, 3);
+        assert.equal(analyticsValues.size, 0);
+
+        const counters = await dataSource.getRepository(PathCounterEntity).find();
+        const byPath = Object.fromEntries(counters.map((counter) => [counter.path, counter.hitCount]));
+
+        assert.equal(byPath['/privacy-policy'], 2);
+        assert.equal(byPath['/admin'], 4);
+        assert.equal(byPath['404'], 1);
+    });
+
+    test('skips an unknown check slug but still deletes its key', async () => {
+        analyticsValues.clear();
+        analyticsValues.set(`${ANALYTICS_PREFIX}/check/nope`, 5);
+        analyticsValues.set(`${ANALYTICS_PREFIX}home`, 1);
+
+        const result = await createSyncService(analyticsStore)();
+
+        assert.equal(result.synced, 1);
+        assert.equal(analyticsValues.size, 0);
+        assert.equal(await findBySlug('nope'), null);
+
+        const counter = await dataSource.getRepository(PathCounterEntity).findOne({ where: { path: '/home' } });
+        assert.equal(counter?.hitCount, 1);
+    });
+
+    test('returns errors instead of throwing when Redis fails', async () => {
+        const broken: AnalyticsStore = {
+            incr: async () => 0,
+            get: async () => { throw new Error('connection refused'); },
+            keys: async () => [`${ANALYTICS_PREFIX}broken`],
+            del: async () => {}
+        };
+
+        const result = await createSyncService(broken)();
+
+        assert.equal(result.synced, 0);
+        assert.equal(result.errors.length, 1);
+        assert.match(result.errors[0] ?? '', /connection refused/);
+    });
+
+    test('extracts slugs and normalises paths like the PHP service', () => {
+        assert.equal(extractSlugFromCheckPath('/check/my-slug'), 'my-slug');
+        assert.equal(extractSlugFromCheckPath('check/my-slug'), 'my-slug');
+        assert.equal(extractSlugFromCheckPath('/about'), null);
+        assert.equal(extractSlugFromCheckPath('404'), null);
+
+        assert.equal(normalizePathForStorage('404'), '404');
+        assert.equal(normalizePathForStorage('about'), '/about');
+        assert.equal(normalizePathForStorage('/about'), '/about');
     });
 });
 
@@ -179,7 +517,13 @@ describe('url lookup', () => {
             cache: {
                 get: async (key) => store.get(key) ?? null,
                 set: async (key, value) => { store.set(key, value); },
-                del: async (...keys) => { keys.forEach((key) => store.delete(key)); }
+                del: async (...keys) => { keys.forEach((key) => store.delete(key)); },
+                increment: async (key) => {
+                    const next = (Number(store.get(key)) || 0) + 1;
+                    store.set(key, String(next));
+
+                    return next;
+                }
             }
         };
     };
@@ -208,7 +552,6 @@ describe('url lookup', () => {
     });
 
     test('caches a missing slug as null', async () => {
-
         const { cache } = memoryCache();
         let lookups = 0;
 
@@ -225,11 +568,11 @@ describe('url lookup', () => {
     });
 
     test('falls back to the database when Redis fails', async () => {
-
         const broken: CacheStore = {
             get: async () => { throw new Error('connection refused'); },
             set: async () => { throw new Error('connection refused'); },
-            del: async () => { throw new Error('connection refused'); }
+            del: async () => { throw new Error('connection refused'); },
+            increment: async () => { throw new Error('connection refused'); }
         };
 
         const lookup = createUrlLookup({

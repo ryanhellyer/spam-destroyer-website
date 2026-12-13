@@ -1,0 +1,24 @@
+{{> page-meta}}
+{{> page-header}}
+<main>
+	<section class="primary">
+		<div class="wrapper">
+			{{#if created}}
+			<div class="success">
+				Redirect created successfully!
+			</div>
+			{{/if}}
+
+			<p>Your spam-protected link:</p>
+			<p><a href="/check/{{mapping.slug}}">/check/{{mapping.slug}}</a></p>
+
+			<p>Destination: <a href="{{mapping.url}}" rel="nofollow noopener">{{mapping.url}}</a></p>
+
+			<p>Admin URL: <a href="{{adminUrl}}">{{adminUrl}}</a></p>
+
+			<p>
+				Your link has been loaded a total of <strong>{{totalHits}} times</strong>.
+			</p>
+		</div>
+	</section>
+</main>

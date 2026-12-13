@@ -17,11 +17,18 @@
 			{{/if}}
 
 			{{#if headerForm}}
-			<form method="POST" action="/">
-				<label for="to" style="display:none;">Link to protect</label>
-				<input type="url" name="to" id="to" placeholder="https://discord.gg/example" required />
-				<input class="button" type="submit" value="Protect link" />
-			</form>
+			<div data-island="protect-link">
+				{{#if formErrors}}
+				<div class="inline-error" role="alert">
+					{{#each formErrors}}<p>{{this}}</p>{{/each}}
+				</div>
+				{{/if}}
+				<form method="POST" action="/">
+					<label for="to" style="display:none;">Link to protect</label>
+					<input type="url" name="to" id="to" value="{{formValue}}" placeholder="https://discord.gg/example" required />
+					<input class="button" type="submit" value="Protect link" />
+				</form>
+			</div>
 			{{/if}}
 		</div>
 		<div class="img-col">

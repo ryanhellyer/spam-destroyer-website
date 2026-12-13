@@ -1,9 +1,8 @@
 # Spam Destroyer — Node port
 
-Hapi + TypeORM + Vue port of the Laravel app. This is the chunk A + A.5 state:
-the public pages render from Hapi, internal links swap `#content` through htmx
-fragments, and TypeORM reads the existing schema. The redirect engine, islands,
-auth and admin SPA land in later chunks.
+Hapi + TypeORM + Vue port of the Laravel app. Public pages render from Hapi and
+swap `#content` through htmx fragments; the redirect engine, Redis analytics and
+the create-link form island are live. Auth and the admin SPA land in later chunks.
 
 The reference implementation for structure and conventions is `../samedi.test/`.
 
@@ -28,6 +27,7 @@ npm run dev              # http://localhost:3000
 | `npm start` | Hapi |
 | `npm run build` | Build into `dist/`, copy CSS/images/fonts to `public/` |
 | `npm run seed` | Insert the fallback mappings into the current database |
+| `npm run analytics:sync` | Flush Redis counters into `url_mappings`/`path_counters` |
 | `npm run migration:generate -- <name>` | Generate a migration from the entities |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Server tests (`node:test` + `server.inject()`, `:memory:`) |
@@ -36,6 +36,16 @@ Run `npm run build` before `npm run dev`, and again after changing client code.
 
 ## Notes
 
+- `/check/{slug}` is a `302` to `/checking/{slug}` and records the click.
+  `/checking/{slug}` is a standalone redirect document and loads no bundle.
+- `POST /` accepts a form or JSON (`Accept: application/json` returns `201` with
+  `adminUrl`), with a 10-per-minute per-IP throttle. It lands on the temporary
+  server-rendered magic-link page; the admin SPA replaces that page later.
+- Analytics keys are `analytics:hit:{path}`. `/checking/*`, static files, `/api/*`
+  and `/up` are skipped; fragments count as their canonical page; a 404 counts
+  as `404`. `npm run analytics:sync` folds the counters into SQL and deletes them.
+- Redis holds the counters (DB 0) and the URL lookup cache (DB 1). Every caller
+  fails open: a Redis outage degrades to SQL and never breaks a request.
 - Public pages are real documents. Internal links also carry `hx-get="/fragment/…"`
   and `hx-push-url`; htmx swaps `#content` (page header + `<main>`) and keeps the
   footer. `/fragment/…` renders the same view with `{ layout: false }`. With

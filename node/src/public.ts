@@ -1,10 +1,13 @@
 import HtmxApi from 'htmx.org';
 import { createApp, type App, type Component } from 'vue';
+import ProtectLinkForm from './islands/ProtectLinkForm.vue';
 
 // Public-page islands. Each one mounts on a [data-island] element that already
 // contains server-rendered fallback markup. htmx swaps #content between pages,
 // so islands are mounted on load and unmounted before every swap.
-const components: Record<string, Component> = {};
+const components: Record<string, Component> = {
+    'protect-link': ProtectLinkForm
+};
 
 const mounted = new WeakMap<Element, App>();
 
