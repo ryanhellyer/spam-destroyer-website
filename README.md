@@ -1,132 +1,80 @@
-# Spam Destroyer
+# Spam Destroyer — Node port
 
-Block invite link spam from Discord, Telegram and other platforms. Built with [Laravel](https://laravel.com) — a redirect engine that intercepts spam links and protects communities.
+Hapi + TypeORM + Vue app, ported from the former Laravel app. Public pages render from Hapi and
+swap `#content` through htmx fragments; the redirect engine, Redis analytics and
+the create-link form island are live, and `/admin/` is a Vue SPA backed by a JSON
+API. Chunk D (tests, deploy, cutover) remains.
 
-**Production site:** [spam-destroyer.com](https://spam-destroyer.com/)
+The reference implementation for structure and conventions is `samedi.test/`
+(reference only, gitignored).
 
----
-
-## Overview
-
-Spam Destroyer is a high-performance URL redirection and analytics service. Users submit suspicious invite links; the app redirects through a tracking layer that records hits, blocks bots via rate-limiting, and provides admins with a clean dashboard to manage redirects. A companion [WordPress plugin](https://wordpress.org/plugins/spam-destroyer/) extends the same protection to comment spam.
-
-The system was rebuilt from a legacy WordPress + Facebook Login prototype into a lean Laravel 12 application that uses ~10% of the original server resources.
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| **Language** | PHP 8.4 |
-| **Framework** | Laravel 12 |
-| **Database** | MariaDB (admin only); Redis (URL lookups, analytics) |
-| **Cache/Queue** | Redis via Predis (explicit, non-swappable for analytics) |
-| **Frontend** | Blade + CSS + Vite |
-| **CI / Quality** | Laravel Pint, Larastan (PHPStan), PHPUnit |
-| **Infrastructure** | Nginx, Laravel scheduler (cron: every minute) |
-
----
-
-## Architecture & Design Decisions
-
-### Redis-First Analytics
-
-URL redirects are cached via Laravel's generic cache layer for fast lookups. Analytics (hit counts, path counters) use **Redis directly** — not the cache abstraction — because:
-
-- Redis's `INCREMENT` command provides atomic counters without race conditions.
-- Making the dependency explicit signals that this code cannot silently degrade if the cache driver is swapped.
-- Data loss on Redis restart is acceptable (analytics are synced to MySQL every 15 minutes by `SyncAnalyticsCommand`).
-
-The `Redis::keys()` pattern is used instead of `SCAN` because the key space is small (synced every 15 minutes) and the simpler code is easier to maintain.
-
-### Synchronous Analytics Sync
-
-An Artisan command (`sync:analytics`) flushes Redis counters into SQL on a schedule. A dedicated `AnalyticsSyncService` handles the batch upsert. Separate tables for daily stats were considered but omitted — the current volume doesn't justify the complexity.
-
-### Performance
-
-| Metric | Score |
-|--------|-------|
-| Google PageSpeed Performance | 100/100 |
-| Accessibility | 100/100 |
-| SEO | 100/100 |
-| Best Practices | 100/100 |
-
-(scores are from 2026-04-29)
-
-### Security Hardening
-
-- **Rate limiting:** Form submissions are throttled via Laravel's throttle middleware.
-- **XSS prevention:** Redirect URLs are escaped in JavaScript output.
-- **Race conditions:** The redirect management controller uses database transactions to prevent duplicate slug creation.
-- **Strict types:** `declare(strict_types=1)` enforced across all PHP classes.
-- **Input validation:** `from` fields are validated for URL-safe characters and enforced uniqueness at the database level.
-
----
-
-## Key Source Files
-
-| File | Purpose |
-|------|---------|
-| `app/Http/Controllers/RedirectController.php` | Handles incoming redirects and records hits |
-| `app/Http/Controllers/RedirectManagementController.php` | Admin CRUD for URL mappings |
-| `app/Http/Middleware/TrackPathHits.php` | Middleware that increments Redis counters per path |
-| `app/Services/UrlLookupService.php` | Cache-aware URL resolution |
-| `app/Services/AnalyticsService.php` | Redis-backed analytics read/write |
-| `app/Services/AnalyticsSyncService.php` | Batch sync from Redis to MySQL |
-| `app/Console/Commands/SyncAnalyticsCommand.php` | Artisan command for manual/frequent sync |
-| `app/Models/UrlMapping.php` | Eloquent model for redirect mappings |
-| `app/Models/PathCounter.php` | Eloquent model for aggregated path stats |
-
----
-
-## Local Development
+## Install
 
 ```bash
-composer install
-cp .env.example .env
-php artisan key:generate
-php artisan migrate
-npm install && npm run build
+npm install
+cp .env.example .env     # set APP_KEY, SESSION_SECRET, then DB_* and REDIS_*
+npm run build            # client bundles (public + admin) + copied assets
+npm run seed             # optional: the same 12 mappings as the PHP seeder
+npm run password:hash -- "your-password"   # paste into .env as ADMIN_PASSWORD_HASH
+npm run dev              # http://localhost:3000
 ```
 
-Use the `dev` script for concurrent serving, queue listening, and Vite HMR:
+`APP_KEY` must be the PHP app's key, verbatim (including `base64:`), so existing
+`/admin/{hash}` magic links keep working. `SESSION_SECRET` signs the session
+cookie and must be at least 32 characters (`openssl rand -hex 32`).
 
-```bash
-composer dev
-```
+## Commands
 
----
+| Command | What it does |
+|---|---|
+| `npm run dev` | Hapi with file watching |
+| `npm start` | Hapi |
+| `npm run build` | Build into `dist/`, copy CSS/images/fonts to `public/` |
+| `npm run seed` | Insert the fallback mappings into the current database |
+| `npm run password:hash -- "password"` | Print a bcrypt hash for `ADMIN_PASSWORD_HASH` |
+| `npm run analytics:sync` | Flush Redis counters into `url_mappings`/`path_counters` |
+| `npm run migration:generate -- <name>` | Generate a migration from the entities |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | Server tests (`node:test` + `server.inject()`, `:memory:`) |
 
-## Code Quality
+Run `npm run build` before `npm run dev`, and again after changing client code.
 
-```bash
-# Laravel Pint (PSR-12 coding style — 100% compliant)
-./vendor/bin/pint
+## Notes
 
-# Larastan (static analysis — PHPStan for Laravel)
-composer phpstan
-
-# PHPUnit tests
-composer test
-```
-
----
-
-## Deployment
-
-A cron entry calling `php artisan schedule:run` every minute drives the Laravel scheduler, which triggers the analytics sync and other maintenance tasks.
-
----
-
-## Versions
-
-### Version 1
-An initial implementation in WordPress, using Facebook login
-
-### Version 2
-Complete rebuild with Laravel using magic links
-
-### Version 2.1
-Visual redesign
+- `/check/{slug}` is a `302` to `/checking/{slug}` and records the click.
+  `/checking/{slug}` is a standalone redirect document and loads no bundle.
+- `POST /` accepts a form or JSON (`Accept: application/json` returns `201` with
+  `adminUrl`), with a 10-per-minute per-IP throttle. It lands on the temporary
+  server-rendered magic-link page; the admin SPA replaces that page later.
+- Analytics keys are `analytics:hit:{path}`. `/checking/*`, static files, `/api/*`
+  and `/up` are skipped; fragments count as their canonical page; a 404 counts
+  as `404`. `npm run analytics:sync` folds the counters into SQL and deletes them.
+- Redis holds the counters (DB 0) and the URL lookup cache (DB 1). Every caller
+  fails open: a Redis outage degrades to SQL and never breaks a request.
+- Auth is single-admin from `.env`: `ADMIN_EMAIL` plus `ADMIN_PASSWORD_HASH`
+  (bcrypt, generated with `npm run password:hash`). Laravel's `$2y$` prefix is
+  normalised before comparison. The session is an HttpOnly `sid` cookie
+  (SameSite=Lax, 24h, Secure in production). The `users` table is kept for schema
+  parity but unused.
+- `POST /login` is throttled to 10 attempts per minute per IP.
+- `/admin/` requires a session and serves the SPA shell; `/admin/{hash}` serves
+  the same shell without a session because the hash is the capability. Vue Router
+  resolves the dashboard (`/`) and edit view (`/:hash`); Pinia holds the session
+  and links. The old temporary server-rendered admin page is gone.
+- Admin JSON API: `GET /api/me`, `GET /api/links` (session), and
+  `GET/PUT/DELETE /api/links/{hash}` plus `GET /api/links/slug-available`
+  (capability).
+- Public pages are real documents. Internal links also carry `hx-get="/fragment/…"`
+  and `hx-push-url`; htmx swaps `#content` (page header + `<main>`) and keeps the
+  footer. `/fragment/…` renders the same view with `{ layout: false }`. With
+  JavaScript off the plain `href`s still work.
+- Fragments include a `#page-meta` element so a swap updates the document title,
+  canonical, description, robots and `<body class>`.
+- `DB_CONNECTION=sqlite` (dev/test) or `mysql` (production MariaDB). The tables
+  are the Laravel schema; `synchronize` is off and TypeORM keeps its own
+  `typeorm_migrations` ledger, leaving Laravel's `migrations` table untouched.
+- The baseline migration is guarded by `hasTable`, so it is a no-op against an
+  existing database and bootstraps a fresh one.
+- `data/app.sqlite` is the local dev database (gitignored). Migrations run on
+  start; `npm run seed` fills it with the fallback mappings.
+- Tests run against `:memory:`; the `npm test` script sets the required env vars.

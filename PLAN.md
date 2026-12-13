@@ -1,5 +1,8 @@
 # PLAN — Port Spam Destroyer to Hapi + TypeORM + Vue
 
+> **Status:** promoted to the repository root; the Laravel tree has been
+> removed. Chunk D (tests, deploy, cutover) remains.
+
 Replace the Laravel app with a Node app built from `samedi.test`'s structure and
 conventions. Same URLs, same database, same redirect/analytics behaviour, same
 public design. Only the runtime and the data-access layer change.
@@ -7,8 +10,8 @@ public design. Only the runtime and the data-access layer change.
 ## Ground rules
 
 - `samedi.test/` is a reference only. Never edit it.
-- Build in `node/`; promote it to the repo root at cutover. The Laravel app stays
-  runnable (from a git worktree) until then. Paths below are relative to `node/`.
+- The Node app now lives at the repository root. It was built in `node/` and
+  promoted after chunk C; the paths below are the historical staging paths.
 - Public pages stay server-rendered documents. Internal links keep real `href`s;
   htmx swaps `#content` for in-page navigation, and Vue only enhances widgets as
   islands.

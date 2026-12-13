@@ -1,48 +1,39 @@
+import { fileURLToPath, URL } from 'node:url';
+import { copyFileSync, cpSync, rmSync } from 'node:fs';
 import { defineConfig } from 'vite';
-import laravel from 'laravel-vite-plugin';
-import { copyFileSync, cpSync, rmSync } from 'fs';
-import { resolve } from 'path';
+import vue from '@vitejs/plugin-vue';
 
+/** @param {string} path */
+const resolve = (path) => fileURLToPath(new URL(path, import.meta.url));
+
+// Public pages link /style.css directly, so the stylesheet, images and fonts are
+// copied to public/ instead of being emitted as hashed Vite assets.
+const copyAssets = () => ({
+    name: 'copy-assets',
+    closeBundle() {
+        copyFileSync(resolve('./resources/css/style.css'), resolve('./public/style.css'));
+
+        rmSync(resolve('./public/images'), { recursive: true, force: true });
+        cpSync(resolve('./resources/images'), resolve('./public/images'), { recursive: true });
+
+        rmSync(resolve('./public/fonts'), { recursive: true, force: true });
+        cpSync(resolve('./resources/fonts'), resolve('./public/fonts'), { recursive: true });
+    }
+});
+
+// Two browser entries are added as the port progresses: src/public.ts builds
+// now, admin/index.html joins it when the SPA lands.
 export default defineConfig({
+    plugins: [vue(), copyAssets()],
+    base: '/admin/',
     build: {
-        ssr: false,
+        manifest: true,
+        emptyOutDir: true,
         rollupOptions: {
-            input: ['resources/css/style.css'],
-        },
-    },
-    plugins: [
-        laravel({
-            input: ['resources/css/style.css'],
-            refresh: true,
-        }),
-        {
-            name: 'copy-style-css',
-            closeBundle() {
-                const source = resolve(__dirname, 'resources/css/style.css');
-                const dest = resolve(__dirname, 'public/style.css');
-                copyFileSync(source, dest);
-                console.log('Copied resources/css/style.css to public/style.css');
-            },
-        },
-        {
-            name: 'copy-images',
-            closeBundle() {
-                const source = resolve(__dirname, 'resources/images');
-                const dest = resolve(__dirname, 'public/images');
-                rmSync(dest, { recursive: true, force: true });
-                cpSync(source, dest, { recursive: true });
-                console.log('Copied resources/images/ to public/images/');
-            },
-        },
-        {
-            name: 'copy-fonts',
-            closeBundle() {
-                const source = resolve(__dirname, 'resources/fonts');
-                const dest = resolve(__dirname, 'public/fonts');
-                rmSync(dest, { recursive: true, force: true });
-                cpSync(source, dest, { recursive: true });
-                console.log('Copied resources/fonts/ to public/fonts/');
-            },
-        },
-    ],
+            input: {
+                public: resolve('./src/public.ts'),
+                admin: resolve('./admin/index.html')
+            }
+        }
+    }
 });
