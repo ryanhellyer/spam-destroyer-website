@@ -300,6 +300,9 @@ that is the only place a silent drift would split the analytics data.
 
 ## Deploy and cutover
 
+> **Update:** deployment is the Podman stack in the `server-setup` repo
+> (`SPAM_DESTROYER_NODE.md`). The systemd/nginx notes below are historical.
+
 - Replace `deploy.sh`: rsync, `npm ci`, `npm run build`, restart a systemd unit
   (`node server/server.ts`, env from `EnvironmentFile`), keep nginx in front
   (static `dist/` + `/style.css`, proxy the rest to `:3000`).

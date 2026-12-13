@@ -3,7 +3,7 @@
 Hapi + TypeORM + Vue app, ported from the former Laravel app. Public pages render from Hapi and
 swap `#content` through htmx fragments; the redirect engine, Redis analytics and
 the create-link form island are live, and `/admin/` is a Vue SPA backed by a JSON
-API. Chunk D (tests, deploy, cutover) remains.
+API. Chunk D (tests and the server-side cutover) remains.
 
 The reference implementation for structure and conventions is `samedi.test/`
 (reference only, gitignored).
@@ -78,3 +78,11 @@ Run `npm run build` before `npm run dev`, and again after changing client code.
 - `data/app.sqlite` is the local dev database (gitignored). Migrations run on
   start; `npm run seed` fills it with the fallback mappings.
 - Tests run against `:memory:`; the `npm test` script sets the required env vars.
+
+## Deployment
+
+`./deploy.sh` uploads the app to `~/www/spam-destroyer-node` on the Podman stack,
+builds in the `node` container, restarts the `spam-destroyer` container, and
+checks `/up`. The compose services, nginx vhost, timers, and backups live in the
+`server-setup` repo (`SPAM_DESTROYER_NODE.md`). The server `.env` is
+operator-owned; `deploy.sh` checks it and never writes it.
