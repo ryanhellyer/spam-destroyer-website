@@ -34,68 +34,27 @@
 <meta name="theme-color" content="#1483c8">
 <meta name="generator" content="Spam Destroyer" />
 </head>
-<body class="{{bodyClass}}">
+<body class="{{bodyClass}}" hx-target="#content" hx-swap="innerHTML">
 
-<header>
-	<div class="wrapper">
-		<div>
-			<h1>{{{pageTitle}}}</h1>
-			<p class="subtitle">{{pageTagline}}</p>
-
-			{{#if stats}}
-			<div class="stats">
-				{{#each stats}}
-				<div><div class="stat-num">{{num}}</div><div class="stat-lbl">{{label}}</div></div>
-				{{/each}}
-			</div>
-			{{/if}}
-
-			{{#if headerButton}}
-			<a href="{{headerButton.href}}" class="button">{{headerButton.label}}</a>
-			{{/if}}
-
-			{{#if headerForm}}
-			<form method="POST" action="/">
-				<label for="to" style="display:none;">Link to protect</label>
-				<input type="url" name="to" id="to" placeholder="https://discord.gg/example" required />
-				<input class="button" type="submit" value="Protect link" />
-			</form>
-			{{/if}}
-		</div>
-		<div class="img-col">
-			<img
-				src="{{avatarSrc}}"
-				alt="{{avatarAlt}}"
-				class="avatar"
-				width="450"
-				height="450"
-				fetchpriority="high"
-			/>
-		</div>
-	</div>
-</header>
-
-<main>
+<div id="content" hx-history-elt hx-history="false">
 {{{content}}}
-</main>
+</div>
 
 <footer>
 	<div class="wrapper">
 		<span>Copyright &copy; <a href="https://ryan.hellyer.kiwi/">Ryan Hellyer</a> {{year}}</span>
 		<ul>
-			<li><a href="/">Home</a></li>
-			<li><a href="/privacy-policy/" rel="nofollow">Privacy Policy</a></li>
-			<li><a href="/legal-notice/" rel="nofollow">Legal Notice</a></li>
+			<li><a href="/" hx-get="/fragment/" hx-push-url="/">Home</a></li>
+			<li><a href="/privacy-policy/" rel="nofollow" hx-get="/fragment/privacy-policy/" hx-push-url="/privacy-policy/">Privacy Policy</a></li>
+			<li><a href="/legal-notice/" rel="nofollow" hx-get="/fragment/legal-notice/" hx-push-url="/legal-notice/">Legal Notice</a></li>
 		</ul>
 	</div>
 </footer>
 
 <script>window.goatcounter = {path: function(p){return location.host+p}}</script>
 <script data-goatcounter="https://stats.hellyer.kiwi/count" async src="https://stats.hellyer.kiwi/count.js"></script>
-{{#if islands}}
 {{#if assets.script}}
 <script type="module" src="{{assets.script}}"></script>
-{{/if}}
 {{/if}}
 </body>
 </html>

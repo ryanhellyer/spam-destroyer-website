@@ -1,0 +1,38 @@
+<header>
+	<div class="wrapper">
+		<div>
+			<h1>{{{pageTitle}}}</h1>
+			<p class="subtitle">{{pageTagline}}</p>
+
+			{{#if stats}}
+			<div class="stats">
+				{{#each stats}}
+				<div><div class="stat-num">{{num}}</div><div class="stat-lbl">{{label}}</div></div>
+				{{/each}}
+			</div>
+			{{/if}}
+
+			{{#if headerButton}}
+			<a href="{{headerButton.href}}" class="button"{{#if headerButton.hxGet}} hx-get="{{headerButton.hxGet}}" hx-push-url="{{headerButton.hxPush}}"{{/if}}>{{headerButton.label}}</a>
+			{{/if}}
+
+			{{#if headerForm}}
+			<form method="POST" action="/">
+				<label for="to" style="display:none;">Link to protect</label>
+				<input type="url" name="to" id="to" placeholder="https://discord.gg/example" required />
+				<input class="button" type="submit" value="Protect link" />
+			</form>
+			{{/if}}
+		</div>
+		<div class="img-col">
+			<img
+				src="{{avatarSrc}}"
+				alt="{{avatarAlt}}"
+				class="avatar"
+				width="450"
+				height="450"
+				fetchpriority="high"
+			/>
+		</div>
+	</div>
+</header>

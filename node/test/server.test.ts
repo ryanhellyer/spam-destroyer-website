@@ -35,13 +35,40 @@ describe('public pages', () => {
         assert.match(res.payload, /application\/ld\+json/);
     });
 
-    test('renders the privacy policy without any JavaScript bundle', async () => {
+    test('renders the privacy policy with its fragment link', async () => {
         const res = await server.inject({ method: 'GET', url: '/privacy-policy/' });
 
         assert.equal(res.statusCode, 200);
         assert.match(res.payload, /Privacy Policy/);
         assert.match(res.payload, /<meta name="robots" content="noindex"/);
-        assert.doesNotMatch(res.payload, /type="module"/);
+        assert.match(res.payload, /hx-get="\/fragment\/privacy-policy\/"/);
+    });
+
+    test('serves the home fragment without the layout', async () => {
+        const res = await server.inject({ method: 'GET', url: '/fragment/' });
+
+        assert.equal(res.statusCode, 200);
+        assert.doesNotMatch(res.payload, /<!DOCTYPE html>/i);
+        assert.match(res.payload, /id="page-meta"/);
+        assert.match(res.payload, /<header>/);
+        assert.match(res.payload, /Loved by communities worldwide/);
+    });
+
+    test('serves a legal fragment without the layout', async () => {
+        const res = await server.inject({ method: 'GET', url: '/fragment/privacy-policy/' });
+
+        assert.equal(res.statusCode, 200);
+        assert.doesNotMatch(res.payload, /<!DOCTYPE html>/i);
+        assert.match(res.payload, /Privacy Policy/);
+        assert.match(res.payload, /data-title="Privacy Policy - Spam Destroyer"/);
+    });
+
+    test('returns a 404 fragment for an unknown fragment URL', async () => {
+        const res = await server.inject({ method: 'GET', url: '/fragment/nope' });
+
+        assert.equal(res.statusCode, 404);
+        assert.doesNotMatch(res.payload, /<!DOCTYPE html>/i);
+        assert.match(res.payload, /Page Not Found/);
     });
 
     test('renders the legal notice', async () => {
@@ -49,7 +76,7 @@ describe('public pages', () => {
 
         assert.equal(res.statusCode, 200);
         assert.match(res.payload, /Friedrichstraße/);
-        assert.doesNotMatch(res.payload, /type="module"/);
+        assert.match(res.payload, /hx-get="\/fragment\/legal-notice\/"/);
     });
 
     test('redirects the bare legal paths to their canonical trailing slash', async () => {
@@ -67,7 +94,6 @@ describe('public pages', () => {
 
         assert.equal(res.statusCode, 200);
         assert.match(res.payload, /<form method="POST" action="\/login"/);
-        assert.doesNotMatch(res.payload, /type="module"/);
     });
 
     test('returns a real HTML 404 for unknown paths', async () => {

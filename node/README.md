@@ -1,8 +1,9 @@
 # Spam Destroyer — Node port
 
-Hapi + TypeORM + Vue port of the Laravel app. This is the chunk A state: the
-public pages render from Hapi and TypeORM reads the existing schema. The
-redirect engine, islands, auth and admin SPA land in later chunks.
+Hapi + TypeORM + Vue port of the Laravel app. This is the chunk A + A.5 state:
+the public pages render from Hapi, internal links swap `#content` through htmx
+fragments, and TypeORM reads the existing schema. The redirect engine, islands,
+auth and admin SPA land in later chunks.
 
 The reference implementation for structure and conventions is `../samedi.test/`.
 
@@ -35,6 +36,12 @@ Run `npm run build` before `npm run dev`, and again after changing client code.
 
 ## Notes
 
+- Public pages are real documents. Internal links also carry `hx-get="/fragment/…"`
+  and `hx-push-url`; htmx swaps `#content` (page header + `<main>`) and keeps the
+  footer. `/fragment/…` renders the same view with `{ layout: false }`. With
+  JavaScript off the plain `href`s still work.
+- Fragments include a `#page-meta` element so a swap updates the document title,
+  canonical, description, robots and `<body class>`.
 - `DB_CONNECTION=sqlite` (dev/test) or `mysql` (production MariaDB). The tables
   are the Laravel schema; `synchronize` is off and TypeORM keeps its own
   `typeorm_migrations` ledger, leaving Laravel's `migrations` table untouched.

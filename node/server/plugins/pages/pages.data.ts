@@ -15,7 +15,7 @@ export interface PageDefinition {
     avatarSrc?: string;
     avatarAlt?: string;
     headerForm?: boolean;
-    headerButton?: { href: string; label: string };
+    headerButton?: { href: string; label: string; hxGet?: string; hxPush?: string };
     stats?: Array<{ num: string; label: string }>;
 }
 
@@ -110,7 +110,7 @@ export const pages: PageDefinition[] = [
         ogDescription: 'Learn how Spam Destroyer protects and handles your personal data. Our privacy policy covers data collection, cookies, analytics, and your rights.',
         canonicalPath: '/privacy-policy/',
         headerForm: false,
-        headerButton: { href: '/', label: 'Back to Home' }
+        headerButton: { href: '/', label: 'Back to Home', hxGet: '/fragment/', hxPush: '/' }
     },
     {
         path: '/legal-notice/',
@@ -125,7 +125,7 @@ export const pages: PageDefinition[] = [
         ogDescription: 'Legal notice and contact information for Spam Destroyer. Find operator details, contact information, and legal information.',
         canonicalPath: '/legal-notice/',
         headerForm: false,
-        headerButton: { href: '/', label: 'Back to Home' }
+        headerButton: { href: '/', label: 'Back to Home', hxGet: '/fragment/', hxPush: '/' }
     },
     {
         path: '/login',
@@ -148,5 +148,5 @@ export const notFoundPage: PageDefinition = {
     avatarSrc: '/images/404-man.avif',
     avatarAlt: '404 error',
     headerForm: false,
-    headerButton: { href: '/', label: 'Back to Home Page' }
+    headerButton: { href: '/', label: 'Back to Home Page', hxGet: '/fragment/', hxPush: '/' }
 };

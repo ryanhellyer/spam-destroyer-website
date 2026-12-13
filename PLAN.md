@@ -9,10 +9,13 @@ public design. Only the runtime and the data-access layer change.
 - `samedi.test/` is a reference only. Never edit it.
 - Build in `node/`; promote it to the repo root at cutover. The Laravel app stays
   runnable (from a git worktree) until then. Paths below are relative to `node/`.
-- Public pages stay server-rendered documents. Vue only enhances them as islands.
+- Public pages stay server-rendered documents. Internal links keep real `href`s;
+  htmx swaps `#content` for in-page navigation, and Vue only enhances widgets as
+  islands.
 - `/check/{slug}` stays a `302` with an empty body and no bundle.
   `/checking/{slug}` stays a tiny HTML document with no bundle.
-- Legal pages, `/checking`, `/login`, the 404 page and `/up` load no JavaScript.
+- `/check/{slug}`, `/checking/{slug}` and `/up` load no JavaScript. Public pages
+  (including legal and login) load one shared bundle: htmx plus islands.
 - `synchronize: false`, migrations only. No redesign, no content rewrite.
 - Keep the existing `.env` variable names (`DB_*`, `REDIS_*`, `APP_KEY`) so ops
   changes nothing but the process.
@@ -22,7 +25,7 @@ public design. Only the runtime and the data-access layer change.
 | Use | Files |
 |---|---|
 | Copy as-is | `server/plugins/assets/index.ts`, `server/plugins/db/index.ts`, `server/server.ts` (plugin list edits only), `src/admin/main.ts`, `admin/index.html`, `tsconfig.json`, `scripts/generate-migration.ts`, `vitest.config.js`, `playwright.config.js` |
-| Copy and adapt | `server/plugins/auth/*` (email + bcrypt instead of env creds), `server/plugins/session/index.ts` (return `{id,name,email}`), `server/plugins/admin/index.ts` (SPA routes), `server/plugins/pages/*` (views/routes), `server/hapi.d.ts` (decorations + entity types), `src/public.ts` (drop htmx, keep the `[data-island]` mounter), `src/admin/router.ts`, `App.vue`, `stores/*`, `views/admin-shell.html`, `vite.config.js` |
+| Copy and adapt | `server/plugins/auth/*` (email + bcrypt instead of env creds), `server/plugins/session/index.ts` (return `{id,name,email}`), `server/plugins/admin/index.ts` (SPA routes), `server/plugins/pages/*` (views/routes), `server/hapi.d.ts` (decorations + entity types), `src/public.ts` (htmx handlers + `[data-island]` mounter), `src/admin/router.ts`, `App.vue`, `stores/*`, `views/admin-shell.html`, `vite.config.js` |
 | Reference only | `test/*`, `PLAN.md`, `NOTES.md`, `server/plugins/notes/*` |
 
 Also reuse, unchanged, the Laravel app's Vite copy plugins (CSS → `public/style.css`,
@@ -65,8 +68,10 @@ node/
 
 | Method | URL | Surface | Rendered by | JS | Auth |
 |---|---|---|---|---|---|
-| GET | `/` | public | `pages` + home view | island | – |
-| GET | `/privacy-policy/` `/legal-notice/` | public | `pages` | none | – |
+| GET | `/` | public | `pages` + home view | bundle + island | – |
+| GET | `/privacy-policy/` `/legal-notice/` | public | `pages` | bundle | – |
+| GET | `/fragment/` `/fragment/{page}/` | public | same view, `{layout:false}` | htmx swap | – |
+| GET | `/fragment/{unknown}` | public | 404 view, `{layout:false}`, 404 | htmx swap | – |
 | POST | `/` | form | `links` (302 → `/admin/{hash}`; JSON → `201 {adminUrl}`) | island intercepts | – |
 | GET | `/check/{slug}` | redirect | `redirects` → **302** `/checking/{slug}` | none | – |
 | GET | `/checking/{slug}` | redirect | `redirects`, standalone view | none | – |
@@ -156,14 +161,23 @@ Redis remains the source of unsynced counters; TypeORM owns SQL.
 
 **Public pages** — Handlebars copies of the existing Blade views, rendered by
 Vision into one layout. The same `style.css`, images and fonts are linked from
-`/style.css` etc. Only `ProtectLinkForm.vue` is mounted, via
-`<form data-island="protect-link">`; it posts JSON, renders inline field errors
-from `422`/`400`, and on success navigates to `adminUrl`. The layout emits the
-island bundle only when the view sets `islands: true` (home), so legal, login,
-404 and `/checking` pages ship no script tag at all. Without JavaScript the form
-posts normally and the server 302s. No htmx on public pages (keeps the
-legal/redirect pages at zero JS and preserves the PageSpeed 100 scores); the
-`/fragment/*` pattern can be added later without touching the server contract.
+`/style.css` etc.
+
+- Navigation is hypermedia: real `<a href>` links plus `hx-get="/fragment/…"` and
+  `hx-push-url`. htmx swaps `#content`, which contains the page header and
+  `<main>`; the footer stays put. `hx-history="false"` plus a
+  `htmx:historyCacheMiss` handler makes back/forward fetch the fragment.
+- A fragment is the same view rendered with `{layout:false}`. A `page-meta`
+  partial carries title/description/canonical/robots/body-class so each swap
+  updates the document head and `<body class>`, not just the content.
+- Without JavaScript every link and the form still work as ordinary requests.
+  With htmx, 400 and 404 fragments swap in place.
+- `ProtectLinkForm.vue` mounts on `<form data-island="protect-link">`; it posts
+  JSON, renders inline field errors from `422`/`400`, and on success navigates to
+  `adminUrl`. Islands are unmounted on `htmx:beforeSwap` and re-mounted on
+  `htmx:load`.
+- One shared public bundle (htmx + Vue, ~58 kB gzip) is emitted only when the
+  Vite manifest exists. `/check`, `/checking` and `/up` never include it.
 
 **Admin SPA** — the only client-rendered surface:
 
@@ -233,13 +247,14 @@ per-field messages.
 | # | Stage | Done when |
 |---|---|---|
 | 0 | Scaffold: Hapi + Vision + assets plugin + Vite manifest, `/up`, 404 | `npm run dev` serves full HTML documents with the real CSS and no JS |
-| 1 | Public pages: home, privacy, legal, login, 404 converted to Handlebars | URLs render identically to the PHP site; no Vue bundle on legal pages |
+| 1 | Public pages: home, privacy, legal, login, 404 converted to Handlebars | URLs render identically to the PHP site; links work with JS off |
 | 2 | Data layer: three entities, baseline migration, repositories, URL cache | copies of existing `url_mappings`/`path_counters` rows read correctly; migrations no-op on the seeded DB |
+| 2b | Public fragment navigation (A.5): htmx, `/fragment/*`, `#content` swaps, head/body sync | footer and back links swap without a reload; back/forward works; JS-off links still work |
 | 3 | Redirect engine + analytics: `/check`, `/checking`, hit tracking, sync script | 302 + `Location` + empty body; `/checking` contains no script tag; sync moves counters into SQL and clears Redis |
 | 4 | Create flow: `POST /` (form + JSON), slug generation, retry, throttle, home island | works with JS off; island shows inline errors and lands on `/admin/{hash}` |
 | 5 | Auth: login/logout, cookie strategy, `/api/me`, admin gate, `user:create` | anonymous `/admin/` → `/login?next=%2Fadmin%2F`; existing credentials work |
 | 6 | Admin SPA: router, Pinia, dashboard, edit view, link APIs | dashboard lists every mapping with correct totals; magic link works; edit/delete work without reload |
-| 7 | Parity checks: path tracking, 404 tracking, meta/noindex, structured data | analytics keys match the rules above; no bundle on redirect/legal/login/404 |
+| 7 | Parity checks: path tracking, 404 tracking, meta/noindex, structured data | analytics keys match the rules above; no bundle on `/check`/`/checking`/`/up` |
 | 8 | Tests, deploy, cutover | `npm run test:all` green; `deploy.sh`/nginx/systemd updated; production smoke test passes |
 
 ### Delivery
@@ -250,6 +265,7 @@ chunks. Only two stop for a decision.
 | Chunk | Stages | Working when done | Review |
 |---|---|---|---|
 | A | 0–2 | Public pages render from Hapi; TypeORM reads the real schema | diff |
+| A.5 | 2b | Footer and back links swap without a reload; history and JS-off paths work | **stop** — feature review |
 | B | 3–4 | `/check` → `/checking` and the create form work end-to-end | **stop** — core product |
 | C | 5–6 | Login, gate, dashboard and magic link at parity | diff |
 | D | 7–8 | Analytics parity, tests green, deploy ready | **stop** — pre-cutover |
@@ -263,7 +279,7 @@ own ordered checklist.
 
 | Layer | Tool | Covers |
 |---|---|---|
-| Server | `node --test` + `server.inject()`, `DATABASE_FILE=:memory:` | documents, 404, `/check` 302 with empty body, `/checking` 200 + URL, create validation (form/JSON), login + gate, magic-link API, slug uniqueness |
+| Server | `node --test` + `server.inject()`, `DATABASE_FILE=:memory:` | documents, fragments (200 + 404, no layout), 404, `/check` 302 with empty body, `/checking` 200 + URL, create validation (form/JSON), login + gate, magic-link API, slug uniqueness |
 | Analytics | `node --test` with a fake Redis client | key names (`privacy-policy`, `/check/x`, `/admin`, `404`), skip list, sync deltas, slug extraction, path normalisation |
 | Components | Vitest + Vue Test Utils (jsdom) | `ProtectLinkForm` errors/loading/redirect, SPA stores and views |
 | Browser | Playwright | form with JS on and off, login, client-side nav, dashboard search/sort/delete, direct `/admin/{hash}` hit |
@@ -292,7 +308,9 @@ that is the only place a silent drift would split the analytics data.
 ## Decisions to confirm
 
 1. Build in `node/` then promote to root (vs. converting in place on a branch).
-2. No htmx on public pages; islands use `fetch` (vs. copying samedi's htmx nav).
+2. Public pages use htmx fragment navigation (`#content` swaps) in addition to
+   islands, so legal/login pages load the shared bundle. Accepted for in-page
+   navigation; the redirect endpoints still load nothing.
 3. Keep the `users` table + email/password login (vs. samedi's env-only admin
    credentials and no `users` table).
 4. URL lookup cache moves to Redis DB 1, same keys/TTL (vs. keeping the `cache`
@@ -305,8 +323,8 @@ that is the only place a silent drift would split the analytics data.
 ## Out of scope
 
 Design/content changes, the WordPress plugin, new analytics charts or an
-`/admin/analytics` page, client-side routing on public pages, email delivery,
-and any change to `samedi.test`.
+`/admin/analytics` page, a client-side router/SPA on public pages (htmx is
+server-driven), email delivery, and any change to `samedi.test`.
 
 ## Risks
 
@@ -316,6 +334,6 @@ and any change to `samedi.test`.
 | Laravel `$2y$` bcrypt hashes rejected | Normalise the prefix; add a test with a real Laravel hash |
 | Analytics key drift | Pin key strings in tests; drain the old prefix before cutover |
 | SPA breaks magic links | `/admin/{hash}` keeps its URL and is served unauthenticated; Playwright covers a direct hit |
-| PageSpeed regression | One small island bundle on `/` only; nothing on legal/redirect/login pages |
+| PageSpeed regression | One public bundle (htmx + Vue, ~58 kB gzip); nothing on `/check`/`/checking`/`/up`; measure after the island lands |
 | Deploy fails on missing deps | `npm ci` + committed `package-lock.json` in `deploy.sh` |
 | TypeORM major/API drift in `samedi.test`'s ranges | Pin resolved versions at scaffold time and verify `typecheck` + migrations |
