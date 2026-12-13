@@ -116,5 +116,7 @@
 	</div>
 </footer>
 
+<script>window.goatcounter = {path: function(p){return location.host+p}}</script>
+<script data-goatcounter="https://stats.hellyer.kiwi/count" async src="https://stats.hellyer.kiwi/count.js"></script>
 </body>
 </html>

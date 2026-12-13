@@ -27,6 +27,7 @@
                             <th>Destination</th>
                             <th>Admin Link</th>
                             <th class="hits-col">Hits</th>
+                            <th class="hits-col">Hits/wk</th>
                             <th>Email</th>
                             <th>Created</th>
                             <th></th>
@@ -56,6 +57,7 @@
                                     @endif
                                 </td>
                                 <td class="hits-col">{{ number_format($mapping->total_hits) }}</td>
+                                <td class="hits-col">{{ $mapping->hits_per_week }}</td>
                                 <td>{{ $mapping->email ?? '—' }}</td>
                                 <td>{{ $mapping->created_at->format('Y-m-d H:i') }}</td>
                                 <td>
