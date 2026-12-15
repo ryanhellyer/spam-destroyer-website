@@ -81,7 +81,7 @@ Run `npm run build` before `npm run dev`, and again after changing client code.
 
 ## Deployment
 
-`./deploy.sh` uploads the app to `~/www/spam-destroyer-node` on the Podman stack,
+`./deploy.sh` uploads the app to `~/www/spam-destroyer.com` on the Podman stack,
 builds in the `node` container, restarts the `spam-destroyer` container, and
 checks `/up`. The compose services, nginx vhost, timers, and backups live in the
 `server-setup` repo (`SPAM_DESTROYER_NODE.md`). The server `.env` is

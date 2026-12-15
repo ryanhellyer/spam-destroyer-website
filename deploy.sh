@@ -15,7 +15,7 @@
 set -euo pipefail
 
 SERVER="${DEPLOY_SERVER:-ryan@hellyer.kiwi}"
-REMOTE_DIR="/home/ryan/www/spam-destroyer-node"   # container: /var/www/spam-destroyer-node
+REMOTE_DIR="/home/ryan/www/spam-destroyer.com"   # container: /var/www/spam-destroyer.com
 CONTAINER="spam-destroyer"
 BUILDER="node"                                    # idle Node base container (Node 24)
 STACK_DIR="/home/ryan/server-setup"
@@ -70,7 +70,7 @@ rsync -avz --delete \
 
 # ---- 3. build inside the container ----------------------------------------
 say "Installing dependencies and building ..."
-remote "sudo podman exec -u 0 -w /var/www/spam-destroyer-node $BUILDER sh -lc '
+remote "sudo podman exec -u 0 -w /var/www/spam-destroyer.com $BUILDER sh -lc '
   if [ -f package-lock.json ]; then npm ci --no-audit --no-fund || npm install --no-audit --no-fund;
   else npm install --no-audit --no-fund; fi && npm run build'"
 
